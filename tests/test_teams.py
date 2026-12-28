@@ -2,6 +2,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 import json,time,unittest,uuid
 from unittest.mock import patch
+from host import SessionProcess
 from observe import Discovery
 from state import Board, Store
 
@@ -20,7 +21,7 @@ class TeamDetection(unittest.TestCase):
             (sessions/'53.json').write_text(json.dumps(data))
             team=dict(name='session-abc',leadSessionId='obsolete',leadProcess=dict(pid=53,procStart='1902'),members=[dict(name='team-lead')])
             config.write_text(json.dumps(team))
-            with patch('observe.CLAUDE',[profile]),patch('observe.CDX',home/'codex'),patch('observe.processes',return_value=[(proc,'claude',str(project))]):
+            with patch('observe.CLAUDE',[profile]),patch('observe.CDX',home/'codex'),patch('observe.processes',return_value=[SessionProcess('53','claude',str(project),start_ticks='1902')]):
                 view=Discovery(project)
                 lead=view.discover()[sid]
                 self.assertTrue(lead['lead'])

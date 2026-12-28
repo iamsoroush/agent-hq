@@ -3,6 +3,7 @@ import json, os, re, time, unittest, uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from host import SessionProcess
 from observe import Discovery, RECENT_RUN_SECONDS
 from state import Board, Store
 
@@ -47,7 +48,7 @@ class Subagents(unittest.TestCase):
                 kids={a['id']:a['name'] for a in board.agents if a['parent']==parent['id']}
                 return kids,parent['recentSubagents']
 
-            with patch('observe.CLAUDE',[profile]),patch('observe.CDX',base/'codex'),patch('observe.processes',return_value=[(base/'53','claude',str(project))]):
+            with patch('observe.CLAUDE',[profile]),patch('observe.CDX',base/'codex'),patch('observe.processes',return_value=[SessionProcess('53','claude',str(project))]):
                 original,recent=update()
                 self.assertEqual(len(original),3)
                 self.assertFalse(recent)

@@ -1,7 +1,7 @@
 import sqlite3,json,time,datetime,re
 from observe import key,cleanlabel,short,ROOT,UUID
 from judgments import Reviews,observe_state
-POOL=json.loads((ROOT/'src/names.json').read_text())
+POOL=json.loads((ROOT/'src/names.json').read_text(encoding='utf-8'))
 STATES=('working','idle','waiting','blocked','done','error')
 class Store:
     def __init__(self,path):
@@ -160,4 +160,4 @@ class Board:
     def due(self):
         return self.reviews.due()
 
-def Pathname(folder):return str(folder).rstrip('/').split('/')[-1]
+def Pathname(folder):return str(folder).replace('\\','/').rstrip('/').split('/')[-1]

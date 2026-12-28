@@ -4,6 +4,7 @@ import json, re, os, datetime, time, subprocess, contextlib, hashlib
 from pathlib import Path
 from collections import deque,Counter
 from monitor import safe,ROLES,ROOT
+from host import processes, native_path, LINUX
 
 HOME=Path.home()
 CDX=Path(os.environ.get('CODEX_HOME',HOME/'.codex'))
@@ -362,16 +363,6 @@ class Transcript:
                 success=not re.search(r'(?i)(?:process exited with code |exit code: )[1-9]',str(a.get('output',''))[:600])
                 self.result(t,a.get('call_id'),success and not str(a.get('output','')).lower().startswith(('error','tool error','failed')))
 
-def processes():
-    # No environment or terminal reads. Only process identity, cwd and ownership of open session files.
-    for p in Path('/proc').glob('[0-9]*'):
-        try:
-            if p.stat().st_uid!=os.getuid():continue
-            name=(p/'comm').read_text().strip()
-            if not re.fullmatch(r'codex|claude|\d+\.\d+\.\d+',name):continue
-            yield p,name,str((p/'cwd').readlink())
-        except OSError:pass
-
 class Discovery:
     def __init__(self,project,request_inboxes=False):
         self.request_inboxes=request_inboxes
@@ -393,7 +384,7 @@ class Discovery:
         if time.monotonic()-self.lastscan>20:
             self.lastscan=time.monotonic()
             try:
-                listing=subprocess.run(['git','--no-optional-locks','-C',str(self.project),'worktree','list','--porcelain','-z'],timeout=3,capture_output=True,text=True,check=True).stdout
+                listing=subprocess.run(['git','--no-optional-locks','-C',str(self.project),'worktree','list','--porcelain','-z'],timeout=3,capture_output=True,text=True,encoding='utf-8',errors='replace',check=True).stdout
                 branches={}
                 for row in listing.split('\0'):
                     if row.startswith('worktree '):
@@ -404,35 +395,35 @@ class Discovery:
             except (OSError,subprocess.SubprocessError):pass
     def root(self,cwd):
         if not cwd:return None
-        path=Path(cwd)
-        if '..' in path.parts or path.is_symlink():path=path.resolve()
+        path=native_path(cwd)
+        if not LINUX or '..' in path.parts or path.is_symlink():path=path.resolve()
         return next((r for r in self.roots if path.is_relative_to(r)),None)
     def claude_file(self,cwd,sid):
         if not re.fullmatch(UUID,sid):return None
-        stub=re.sub(r'[^a-zA-Z0-9]','-',str(cwd))
+        stub=re.sub(r'[^a-zA-Z0-9]','-',str(native_path(cwd)))
         for ch in CLAUDE:
             d=ch/'projects'/stub
             f=d/(sid+'.jsonl')
             if f.is_file():return f
+            if not LINUX:
+                for other in (ch/'projects').glob('*/'+sid+'.jsonl'):
+                    if other.is_file() and not other.is_symlink():return other
             if len(stub)>=200:
                 for x in (ch/'projects').glob(stub[:190]+'*/'+sid+'.jsonl'):return x
         return None
 
-    def discover(self):
+    def discover(self,available=None):
         self.dirs()
         found={}
         watches={p/'sessions' for p in CLAUDE}
-        procs={f.name:(f,n,c) for f,n,c in processes()}
+        procs={p.pid:p for p in (processes() if available is None else available)}
         cli_threads=set()
         openlogs=set()
-        for p,n,c in procs.values():
-            if n!='codex':continue
-            with contextlib.suppress(OSError):
-                for fd in (p/'fd').iterdir():
-                    try:t=fd.readlink()
-                    except OSError:continue
-                    if t.parent==CDX/'thread-writer-locks':cli_threads.add(t.stem)
-                    if t.name.startswith('rollout-') and t.is_relative_to(CDX/'sessions'):openlogs.add(t)
+        for proc in procs.values():
+            if proc.kind!='codex':continue
+            for t in proc.files:
+                if t.parent==CDX/'thread-writer-locks':cli_threads.add(t.stem)
+                if t.name.startswith('rollout-') and t.is_relative_to(CDX/'sessions'):openlogs.add(t)
         if cli_threads:
             have={f.stem[-36:] for f in openlogs}
             missing=cli_threads-have
@@ -459,13 +450,13 @@ class Discovery:
             found[sid]=dict(provider='Codex',cwd=cwd,file=f,label=nick or title,alias=not nick,session_title=title,title_source=source,parent=parent,role=role,started=timestamp(started),route=route)
         for ch in CLAUDE:
             for f in (ch/'sessions').glob('*.json'):
-                if f.stem not in procs or procs[f.stem][1]!='claude':continue
+                if f.stem not in procs:continue
                 data=getjson(f);cwd=data.get('cwd')
                 if not self.root(cwd):continue
                 sid=data.get('sessionId','')
                 if not re.fullmatch(UUID,sid):continue
                 try:
-                    if data.get('procStart') and str(data['procStart'])!=(procs[f.stem][0]/'stat').read_text().split()[21]:continue
+                    if not procs[f.stem].matches_registry(data,timestamp(data.get('startedAt')),f.stat().st_mtime):continue
                 except (OSError,IndexError):continue
                 if sid in found:continue
                 tr=self.claude_file(cwd,sid)
@@ -488,18 +479,18 @@ class Discovery:
                 team_files[f]=(lead,d)
         # Independent terminal teammates don't always register under sessions/.
         mates={}
-        for p,n,cwd in procs.values():
-            if n=='codex' or not self.root(cwd):continue
+        for proc in procs.values():
+            cwd=proc.cwd
+            if not proc.flags or proc.kind=='codex' or not self.root(cwd):continue
             try:
-                flags=(p/'cmdline').read_bytes().decode(errors='replace').split('\0')
+                flags=proc.flags
                 def arg(k):return flags[flags.index(k)+1] if k in flags else ''
                 lead=arg('--parent-session-id');label=arg('--agent-name')
                 if lead not in found:
                     lead=next((owner for owner,d in team_files.values() if d.get('leadSessionId')==lead),None)
                 if lead not in found or not label:continue
-                for fd in (p/'fd').iterdir():
-                    try:match=re.search('/('+UUID+')/tasks$',str(fd.readlink()))
-                    except OSError:continue
+                for fd in proc.files:
+                    match=re.search('/('+UUID+')/tasks$',fd.as_posix())
                     if match:
                         mates[(lead,label)]=(match[1],cwd,arg('--agent-type'),arg('--effort'))
                         break

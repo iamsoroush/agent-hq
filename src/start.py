@@ -38,7 +38,7 @@ def parse_args(argv):
         actions.add_parser(action, help=f'{action.capitalize()} the systemd user service')
     # Preserve the shorthand used by the original service launcher.
     if argv and argv[0].startswith('--') and argv[0] != '--help':
-        argv = ['start', *argv]
+        argv = ['start' if sys.platform.startswith('linux') else 'run', *argv]
     args = parser.parse_args(argv)
     if args.action not in ('run', 'start'):
         return args.action, None
@@ -108,13 +108,15 @@ def main():
         from server import Service
         async def serve():
             await Service(SimpleNamespace(**config)).run()
-        print(f"Opening AgentHQ on http://127.0.0.1:{config['port']}/ (Ctrl+C to stop)", flush=True)
+        print('Starting AgentHQ (Ctrl+C to stop)', flush=True)
         try:
             asyncio.run(serve())
+        except KeyboardInterrupt:
+            return
         except OSError as err:
             sys.exit(f'Could not start AgentHQ: {err}')
         return
-    if not shutil.which('systemctl'):
+    if not sys.platform.startswith('linux') or not shutil.which('systemctl'):
         sys.exit('systemctl is unavailable. Use agent-hq run --project PATH for a foreground session.')
     if action == 'start':
         CONFIG.parent.mkdir(exist_ok=True, parents=True)

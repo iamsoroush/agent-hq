@@ -1,6 +1,7 @@
 """Validate the public defaults without starting a service or a model."""
 from contextlib import redirect_stderr
 import io
+import sys
 import os
 from pathlib import Path
 import tempfile
@@ -46,8 +47,8 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual((cfg['model'],cfg['effort']),('haiku','medium'))
         with patch.dict(os.environ, {'CODEX_HOME': str(self.second),'FAKE_TEST_KEY':'example-env-value'}):
             text = service_unit(cfg)
-        self.assertIn('/opt/node/bin', text)
-        self.assertIn('CODEX_HOME='+str(self.second), text)
+        if sys.platform!='win32':self.assertIn('/opt/node/bin', text)
+        self.assertIn('CODEX_HOME='+str(self.second), text.replace(chr(92)*2,chr(92)))
         self.assertNotIn('example-env-value', text)
         _, cfg = parse_args(['run','--harness','codex','--project',str(self.project),'--manual-only'])
         self.assertFalse(cfg['auto'] or cfg['tailscale'])

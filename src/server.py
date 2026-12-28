@@ -2,7 +2,11 @@
 import asyncio,contextlib,json,os,time,subprocess,ipaddress,sys,signal
 from pathlib import Path
 from aiohttp import web
-from inotify_simple import INotify,flags
+import secrets
+import observe
+from host import LINUX, WINDOWS
+if LINUX:
+    from inotify_simple import INotify, flags
 from types import SimpleNamespace
 from monitor import ROOT,Simorgh,safe,ROLES
 from observe import Discovery,CDX,key
@@ -35,8 +39,8 @@ class Project:
         self.uid=self.board.project
         self.status='discovering'
 
-    def read(self):
-        sessions=self.reader.discover()
+    def read(self,available):
+        sessions=self.reader.discover(available)
         for session in sessions.values():
             session['branch']=self.reader.branches.get(self.reader.root(session['cwd']),'')
         return sessions
@@ -48,6 +52,10 @@ class Project:
 class Service:
     def __init__(self,cfg):
         self.cfg=cfg
+        # /proc/net/tcp gives Linux a same-user check. Elsewhere issue a
+        # fresh per-run capability instead of trusting all loopback clients.
+        self.access=None if LINUX else secrets.token_urlsafe(32)
+        self.cookie_name='agent_hq_'+str(cfg.port)
         self.db=Store(ROOT/'hq.sqlite')
         paths=list(dict.fromkeys(Path(p).resolve() for p in (getattr(cfg,'projects',None) or [cfg.project])))
         self.projects=[Project(path,self.db,str(path)==getattr(cfg,'request_project',None)) for path in paths]
@@ -100,16 +108,23 @@ class Service:
             with contextlib.suppress(OSError):
                 self.watch[target]=self.inotify.add_watch(str(target),flags.MODIFY|flags.CREATE|flags.DELETE|flags.MOVED_TO|flags.MOVED_FROM|flags.DELETE_SELF|flags.MOVE_SELF)
     async def observe(self):
-        self.inotify=INotify(nonblocking=True)
+        self.inotify=None
         loop=asyncio.get_running_loop()
-        loop.add_reader(self.inotify.fd,self.on_fs)
+        if LINUX:
+            try:
+                self.inotify=INotify(nonblocking=True)
+                loop.add_reader(self.inotify.fd,self.on_fs)
+            except OSError:
+                if self.inotify:self.inotify.close()
+                self.inotify=None
         try:
             while True:
                 self.trigger.clear()
                 self.rename_event=False
                 try:
-                    results=await asyncio.gather(*(asyncio.to_thread(p.read) for p in self.projects),return_exceptions=True)
-                    self.refresh_watches()
+                    available=await asyncio.to_thread(lambda:tuple(observe.processes()))
+                    results=await asyncio.gather(*(asyncio.to_thread(p.read,available) for p in self.projects),return_exceptions=True)
+                    if self.inotify:self.refresh_watches()
                     observed_at=time.time()
                     claimed=set()
                     reserved=set()
@@ -139,12 +154,13 @@ class Service:
                 except Exception as e:
                     print('Discovery retry:',type(e).__name__,file=sys.stderr,flush=True)
                     self.status='retrying';self.publish()
-                try:await asyncio.wait_for(self.trigger.wait(),4)
+                try:await asyncio.wait_for(self.trigger.wait(),4 if self.inotify else .75)
                 except TimeoutError:pass
                 await asyncio.sleep(.035 if self.rename_event else .36)
         finally:
-            loop.remove_reader(self.inotify.fd)
-            self.inotify.close()
+            if self.inotify:
+                loop.remove_reader(self.inotify.fd)
+                self.inotify.close()
     async def auto_loop(self):
         while True:
             await asyncio.sleep(3)
@@ -199,9 +215,23 @@ class Service:
         except (ConnectionError,RuntimeError):pass
         finally:self.clients.discard(event)
         return res
+    def local_url(self):
+        url=f'http://127.0.0.1:{self.cfg.port}/'
+        return url+'connect/'+self.access if self.access else url
+
+    async def connect(self,req):
+        if req.remote!='127.0.0.1':raise web.HTTPForbidden()
+        target=web.HTTPSeeOther(location='/')
+        target.set_cookie(self.cookie_name,self.access,httponly=True,samesite='Strict')
+        target.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
+        raise target
+
     async def allowed(self,req):
         remote=req.remote
         if remote and remote in ('127.0.0.1',self.tail):
+            if self.access:
+                credential=req.match_info.get('access',req.cookies.get(self.cookie_name,''))
+                return secrets.compare_digest(credential.encode(),self.access.encode())
             conn=req.transport
             if not conn:return False
             return await asyncio.to_thread(owned_client,conn.get_extra_info('peername'),conn.get_extra_info('sockname'))
@@ -241,6 +271,7 @@ class Service:
         app=web.Application(middlewares=[self.guard],client_max_size=6000)
         self.paths={'/':SRC/'live.html','/demo':ROOT/'demo.html',**{'/'+s:SRC/s for s in ['live.css','live.js','art.js','world.js','theme.css','characters.json']}}
         for path in self.paths:app.router.add_get(path,self.assets)
+        if self.access:app.router.add_get('/connect/{access}',self.connect)
         app.router.add_get('/api/state',self.data)
         app.router.add_get('/api/history',self.history)
         app.router.add_get('/events',self.stream)
@@ -260,12 +291,18 @@ class Service:
         if self.tail:
             try:await web.TCPSite(runner,self.tail,self.cfg.port).start()
             except OSError:self.tail=None;print('Private network address unavailable.',flush=True)
-        print('AgentHQ serving',self.cfg.port,self.tail or 'localhost',flush=True)
+        print('Open AgentHQ:',self.local_url(),flush=True)
+        if self.tail:print(f'Tailscale: http://{self.tail}:{self.cfg.port}/',flush=True)
         active=[asyncio.create_task(f()) for f in [self.observe,self.auto_loop,self.monitor.supervise]]
         finish=asyncio.Event()
-        for signum in (signal.SIGTERM,signal.SIGINT):asyncio.get_running_loop().add_signal_handler(signum,finish.set)
+        if not WINDOWS:
+            for signum in (signal.SIGTERM,signal.SIGINT):
+                asyncio.get_running_loop().add_signal_handler(signum,finish.set)
         try:await finish.wait()
         finally:
+            if not WINDOWS:
+                for signum in (signal.SIGTERM,signal.SIGINT):
+                    asyncio.get_running_loop().remove_signal_handler(signum)
             for t in active:t.cancel()
             await asyncio.gather(*active,return_exceptions=True)
             await runner.cleanup()
