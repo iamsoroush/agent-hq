@@ -31,7 +31,8 @@ def review_context(v,r,label,session,latest,messages,actual):
     instructions=list(dict.fromkeys(s for s in [*opening[:3],*directions[-3:],recent] if s and s!=assignment))
     return dict(
         session=excerpt(session,80),title=excerpt(label,90),profile=excerpt(v.get('role'),70),
-        teamLead=bool(v.get('lead')),teammate=bool(v.get('team')),subagent=bool(v.get('parent')),
+        teamLead=bool(v.get('lead')),teammate=bool(v.get('team') and not v.get('lead')),subagent=bool(v.get('parent')),
+        directWorkers=v.get('direct_workers',0),otherTeamMembers=v.get('other_team_members',0),
         branch=excerpt(v.get('branch'),65),scope=excerpt(v.get('route'),60),
         assignment=excerpt(assignment,420),directions=[excerpt(s,210) for s in instructions],
         toolActivity=dict(r.skills.most_common(5)) if r else {},
@@ -40,6 +41,16 @@ def review_context(v,r,label,session,latest,messages,actual):
         last=safe(latest['text'][-520:],520) if latest else '',
         recipient='parent' if v.get('parent') else 'peer' if latest and latest['target'] else 'owner',
         observedState=actual[0])
+
+def lead_supported(context,result):
+    """Check the model's provenance without assigning a role from keywords."""
+    if context.get('teamLead'):return True
+    appointment=result.get('leadAppointment')
+    if not isinstance(appointment,str) or not 4<=len(appointment.strip())<=180:return False
+    sources=[context.get(field,'') for field in ('session','profile','assignment')]
+    sources.extend(context.get('directions',[]))
+    return any(appointment.strip() in source for source in sources)
+
 
 class Reviews:
     def __init__(self,db):
@@ -62,6 +73,8 @@ class Reviews:
         record=json.loads(self.db.get('assessment.'+uid,'{}'))
         cached_role=record.get('role')
         if cached_role not in ROLES:cached_role=None
+        if cached_role=='team-lead' and not (v.get('lead') or record.get('appointmentVerified')):
+            cached_role=None
         purpose=record if record.get('text') else json.loads(self.db.get('purpose.'+uid,'{}'))
         marker=latest['eid'] if latest else ''
         stop=bool(marker and actual[0]=='idle' and r and r.final_id==marker)
@@ -111,6 +124,7 @@ class Reviews:
             if ticket!=current and job.get('row') and job['kind']!='pause':continue
             ctx=review_context(v,r,label,session,latest,messages,actual)
             job['mark']=marker if stop else ''
+            if job.get('correction'):ctx['correction']=job['correction']
             job['row']=dict(id=ticket,trigger=job['kind'],**ctx)
         if life['decision'] and not judged:
             actual=('idle','Review pending','Simorgh will check the last reply for a decision, dependency or completion.')
@@ -118,7 +132,7 @@ class Reviews:
             role=ROLES[cached_role] if cached_role else ('Pending' if pending else 'Unassigned'),
             characterId=cached_role or 'generalist',roleSource='Simorgh' if cached_role else 'Pending' if pending else 'Unassigned',
             rolePending=pending,roleTrigger=record.get('trigger',''),roleAt=record.get('at',0),
-            roleEvidence=record.get('evidence') or ('Awaiting Simorgh’s assessment.' if pending else 'No Simorgh assessment available.'),
+            roleEvidence=(record.get('evidence') if cached_role else '') or ('Awaiting Simorgh’s assessment.' if pending else 'No Simorgh assessment available.'),
             purpose=purpose.get('text',''),describedAt=purpose.get('at',0),refreshing=pending,
             state=actual[0],summary=safe(actual[1],115),reason=safe(actual[2],260),
             stateSource='Simorgh' if judged else 'Observed',statePending=bool(life['decision'] or (pending and stop)))
@@ -152,6 +166,9 @@ class Reviews:
             state=row.get('state')
             desc=excerpt(row.get('description'),180) if isinstance(row.get('description'),str) else ''
             valid_profile=isinstance(role,str) and role in ROLES and len(desc)>=6
+            if profile and role=='team-lead' and not lead_supported(job['row'],row):
+                live['correction']='Missing peer leadership evidence. Reconsider the actual job. Workers alone do not qualify.'
+                valid_profile=False
             valid_pause=state in ('waiting','idle','blocked','done')
             if (profile and not valid_profile) or (not profile and not valid_pause):
                 live['attempt']+=1
@@ -160,6 +177,7 @@ class Reviews:
             if profile:
                 evidence=excerpt(row.get('evidence'),230) if isinstance(row.get('evidence'),str) else ''
                 profile_record=dict(role=role,text=desc,evidence=evidence or 'Simorgh reviewed the assignment and available session context.',
+                                    appointmentVerified=role=='team-lead' and not job['row'].get('teamLead'),
                                     trigger=job['kind'],at=now,epoch=job['epoch'])
                 self.db.put('assessment.'+uid,json.dumps(profile_record))
                 life['current']=None

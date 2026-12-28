@@ -72,4 +72,49 @@ class Evidence(unittest.TestCase):
         self.assertEqual(byid['']['ownerSessionId'],sid)
         self.assertEqual(byid[other]['sessionId'],other)
         self.assertNotEqual(byid[sid]['id'],sid)
+
+    def test_worker_supervision_is_distinct_from_peer_leadership(self):
+        self.board.describe=True
+        self.one.update(lead=False,team=None,label='parent')
+        self.two.update(parent='lead',team=None)
+        self.board.update(self.found)
+        parent=next(j['row'] for j in self.board.jobs.values() if not j['row']['subagent'])
+        self.assertEqual((parent['directWorkers'],parent['otherTeamMembers']),(1,0))
+        self.assertFalse(parent['teamLead'] or parent['teammate'])
+        self.assertNotIn('role',parent)
+        self.one.update(lead=True,team='lead')
+        self.two.update(parent=None,team='lead')
+        self.board.update(self.found)
+        parent=next(j['row'] for j in self.board.jobs.values() if j['row']['teamLead'])
+        self.assertEqual((parent['directWorkers'],parent['otherTeamMembers']),(0,1))
+        self.assertFalse(parent['teammate'])
+
+    def test_lead_requires_evidence_and_monitor_chooses_replacement(self):
+        self.one.update(team=None,lead=False)
+        self.two.update(team=None,parent='lead')
+        self.board.describe=True
+        self.board.update(self.found)
+        ticket=next(k for k,v in self.board.jobs.items() if not v['row']['subagent'])
+        def assess(role,**kw):
+            self.board.apply({ticket:dict(self.board.jobs[ticket])},dict(results=[
+                dict(id=ticket,role=role,description='Coordinates workers.',**kw)]))
+            self.board.update(self.found)
+            return self.board.agents[0]['role']
+        self.assertEqual(assess('team-lead'),'Pending')
+        self.assertIn('correction',self.board.jobs[ticket]['row'])
+        self.assertEqual(assess('team-lead',leadAppointment='Invented Team Lead'),'Pending')
+        self.assertEqual(assess('coordinator'),'Coordinator')
+        self.assertNotIn(ticket,self.board.jobs)
+
+    def test_explicit_lead_mandate(self):
+        self.one.update(team=None,lead=False,session_name='Search Lead')
+        self.two.update(team=None,parent='lead')
+        self.board.describe=True
+        self.board.update(self.found)
+        ticket=next(k for k,v in self.board.jobs.items() if v['row']['session']=='Search Lead')
+        self.board.apply({ticket:dict(self.board.jobs[ticket])},dict(results=[
+            dict(id=ticket,role='team-lead',leadAppointment='Search Lead',description='Leads the search team.')]))
+        self.board.update(self.found)
+        self.assertEqual('Team Lead',self.board.agents[0]['role'])
+
 if __name__=='__main__':unittest.main()

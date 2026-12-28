@@ -1,6 +1,7 @@
 import sqlite3,json,time,datetime,re
 from observe import key,cleanlabel,short,ROOT,UUID
 from judgments import Reviews,observe_state
+from collections import Counter
 POOL=json.loads((ROOT/'src/names.json').read_text(encoding='utf-8'))
 STATES=('working','idle','waiting','blocked','done','error')
 class Store:
@@ -103,6 +104,8 @@ class Board:
                 if v.get('team'):aliases[(v['team'],alias)]=uid
         teamAliases={(v['team'],labels[sid]):sid for sid,v in found.items() if v.get('team') and labels[sid]}
         deliveries=received_messages(found,teamAliases)
+        worker_counts=Counter(v['parent'] for v in found.values() if v.get('parent'))
+        team_sizes=Counter(v['team'] for v in found.values() if v.get('team'))
         for sid,v in sorted(found.items(),key=lambda x:(not x[1].get('lead'),bool(x[1].get('parent')),x[1].get('started') or 0,x[0])):
             r=v.get('reader')
             label,uid=labels[sid],ids[sid]
@@ -126,7 +129,9 @@ class Board:
                     messages.append(m)
             messages.sort(key=lambda x:x['at'])
             facts=observe_state(v,r,now)
-            assessment=self.reviews.plan(uid,v,r,label,sessions[sid],latest,messages,facts,now,self.describe)
+            context=dict(v,direct_workers=worker_counts[sid],
+                         other_team_members=max(0,team_sizes[v.get('team')]-1))
+            assessment=self.reviews.plan(uid,context,r,label,sessions[sid],latest,messages,facts,now,self.describe)
             sent=[]
             for ev in messages:
                 raw=ev['target']
