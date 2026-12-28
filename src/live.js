@@ -143,7 +143,8 @@ function counters(){
  const teams=agents.filter(a=>a.lead).length,workers=agents.filter(a=>a.parent).length;
  const indie=agents.filter(a=>!a.parent&&!a.team&&!children(a).length);
  $('#totals').textContent=teams+' team'+(teams===1?'':'s')+'   ·   '+indie.filter(a=>!contacts(a).length).length+' solo · '+indie.filter(a=>contacts(a).length).length+' linked · '+workers+' subagent'+(workers===1?'':'s');
- $('#drill').hidden=!workers||view!=='map';
+ $('#drill').hidden=view!=='map'||!agents.some(a=>!hasCommand(a)&&children(a).length);
+ $('#rally').hidden=view!=='map'||!agents.some(hasCommand);
 }
 function personRow(a,full=false){
  const e=a.sent[0];
@@ -223,7 +224,7 @@ function drawActors(html){
    if(!actor||old.dataset.job!==el.dataset.job||old.dataset.state!==el.dataset.state||actor.innerHTML!==el.querySelector('.actor').innerHTML){
     old.replaceWith(el);continue
    }
-   const keep=['lit','feeling','drilling','struck','pinged'].filter(c=>old.classList.contains(c));
+   const keep=['lit','feeling','drilling','struck','pinged','commanding','saluting'].filter(c=>old.classList.contains(c));
    old.className=el.className;old.classList.add(...keep);
    old.dataset.kind=el.dataset.kind;
    old.style.cssText=el.style.cssText;
@@ -485,7 +486,7 @@ function triggerFor(a,event='message'){
 }
 function react(id,mood,ms=1800){
  if(quiet||view!=='map'||!id||document.hidden)return;
- const unit=$('.node.'+id);if(!unit||unit.hidden||unit.disabled||unit.matches('.drilling,.struck'))return;
+ const unit=$('.node.'+id);if(!unit||unit.hidden||unit.disabled||unit.matches('.drilling,.struck,.commanding,.saluting'))return;
  const a=byId(id);if(!a)return;
  const word=reactions[mood]||reactions.curious;
  clearTimeout(unit.stopReaction);
@@ -640,12 +641,84 @@ function bird(){
  }
  if((m.phase!=='investigating'||quiet)&&flying){const f=flying;flying=null;const anim=f.getAnimations()[0];if(anim){anim.reverse();anim.onfinish=()=>f.remove()}else f.remove()}
 }
+// A leader signals a formation. This visual cue does not create a message,
+// change a status or draw a route between agents who never communicated.
+const hasCommand=a=>!!a&&(a.lead||a.characterId==='team-lead'||a.characterOverride==='team-lead');
+const rallies=new Map();
+function formationOf(lead){
+ return agents.filter(a=>a.id!==lead.id&&(a.parent===lead.id||lead.lead&&a.team===lead.id));
+}
+function rally(manual=true){
+ if(quiet){if(manual)toast('Resume animations to rally the team.');return}
+ if(view!=='map'||document.hidden||dialog.open)return;
+ let started=false;
+ for(const a of agents.filter(hasCommand)){
+  const castOff=member=>member.state==='working'||(manual&&member.state==='idle');
+  const crew=formationOf(a).filter(m=>coords[m.id]&&castOff(m)&&(matches(a)||matches(m)));
+  if(!coords[a.id]||(!crew.length&&(!matches(a)||!castOff(a))))continue;
+  if(a.state==='waiting'||a.state==='error'||a.state==='done')continue;
+  started=true;
+  if(rallies.has(a.id)&&!manual)continue;
+  rallies.get(a.id)?.();
+  raiseBanner(a,crew,castOff)
+ }
+ if(manual&&!started)toast('No team ready to rally in this selection.');
+}
+function raiseBanner(a,crew,eligible){
+ const boss=$('.node.'+a.id);
+ const wave=document.createElement('span');
+ wave.className='field-command';wave.setAttribute('aria-hidden','true');
+ const motif=a.team?sigil(heraldry.get(a.team)??0):sigil(3);
+ wave.innerHTML='<i></i><i></i><svg viewBox="0 0 80 90" class="command-flag" stroke-linejoin="round">'+
+  '<path d="M13 86V10" stroke="#271728" stroke-width="8"/><path d="M13 86V10" stroke="#ffc067" stroke-width="4"/>'+
+  '<path d="m13 1 6 8-6 5-6-5z" stroke="#563025" stroke-width="2" fill="#fff6b7"/>'+
+  '<g class="flag-cloth"><path d="M15 15C36 -1 49 29 76 13L66 34 76 53C51 68 35 37 15 52Z" fill="var(--kit)" stroke="#431e25" stroke-width="6"/>'+
+  '<path d="M15 15C36 -1 49 29 76 13L66 34 76 53C51 68 35 37 15 52Z" fill="var(--kit)" stroke="#ffe7a0" stroke-width="3"/>'+
+  '<path d="M16 16Q33 7 48 17L43 48Q28 42 16 50Z" fill="#fff" opacity=".19"/>'+
+  '<path d="'+motif+'" transform="translate(27 19)" stroke="#592f33" stroke-width="1.1" fill="#fff6ae"/></g>'+
+  '<path d="M3 64Q4 57 10 59L17 56Q27 58 24 65L21 75 8 76Z" stroke="#372131" stroke-width="3" fill="#ffb63e"/>'+
+  '<path d="M8 63L18 60M10 68L21 65" stroke="#fff4b1" stroke-width="3"/></svg>';
+ boss.querySelector('.art').append(wave);
+ boss.classList.add('commanding');
+ const replies=crew.map((member,i)=>({id:member.id,at:480+i*Math.min(210,720/crew.length)}));
+ let frame;
+ function clearReply(r){
+  if(r.badge){r.badge.remove();r.node.classList.remove('saluting');r.badge=null}
+ }
+ function cancel(){
+  cancelAnimationFrame(frame);wave.remove();boss.classList.remove('commanding');
+  replies.forEach(clearReply);rallies.delete(a.id)
+ }
+ rallies.set(a.id,cancel);
+ const start=performance.now();
+ function run(t){
+  const age=t-start,lead=byId(a.id);
+  if(!boss.isConnected||!hasCommand(lead)||document.hidden||quiet||view!=='map'||dialog.open||age>=2400){cancel();return}
+  for(const r of replies){
+   const member=byId(r.id);
+   if(!member||!eligible(member)||!(member.parent===lead.id||lead.lead&&member.team===lead.id)||age>r.at+1100){
+    clearReply(r);r.finished=true;continue
+   }
+   if(age<r.at||r.finished||r.badge)continue;
+   r.node=$('.node.'+r.id);
+   if(!r.node||r.node.matches('.drilling,.commanding,.struck,.saluting'))continue;
+   r.node.classList.add('saluting');
+   r.badge=document.createElement('span');
+   r.badge.className='salute-mark';r.badge.setAttribute('aria-hidden','true');
+   r.badge.innerHTML='<svg viewBox="0 0 36 36" stroke-linejoin="round" stroke="#371a22" stroke-width="2" fill="#ffe487"><path d="M3 23L18 14 33 23V32L18 23 3 32Z"/><path d="M3 11L18 2 33 11V20L18 11 3 20Z"/></svg>';
+   r.node.querySelector('.art').append(r.badge);
+  }
+  frame=requestAnimationFrame(run)
+ }
+ frame=requestAnimationFrame(run)
+}
+
 // Drills are visual only. Every family has its own timeline and a dedicated
 // SVG group, separate from the paths rebuilt on each real message.
 const drills=new Map();
 const whistle='<svg class="tin-whistle" viewBox="0 0 42 30" aria-hidden="true"><g stroke="#281824" stroke-linejoin="round" stroke-width="2.2"><path fill="#f8aa36" d="M2 10h15l4-4h4a11 11 0 1 1-10 12H2z"/><circle fill="#df632d" cx="26" cy="17" r="6"/><path fill="none" stroke="#fff6bb" d="M5 13h12m6-3 4-1"/></g><path stroke="#fff6ac" stroke-linecap="round" stroke-width="2.6" d="m32 5 2-3m3 7 4-2M26 4V1"/></svg>';
 $('#drill').insertAdjacentHTML('afterbegin',whistle);
-function endDrills(){for(const cancel of [...drills.values()])cancel()}
+function endDrills(){for(const cancel of [...drills.values(),...rallies.values()])cancel()}
 function drill(manual=true){
  if(quiet){if(manual)toast('Resume animations to blow the whistle.');return}
  if(view!=='map'||document.hidden||dialog.open)return;
@@ -653,7 +726,7 @@ function drill(manual=true){
  let count=0;
  for(const parent of agents){
   const here=coords[parent.id];
-  if(!here)continue;
+  if(!here||hasCommand(parent))continue;
   const kids=children(parent).filter(k=>coords[k.id]&&eligible(k)&&(matches(k)||matches(parent)));
   if(!kids.length)continue;
   count++;
@@ -690,7 +763,7 @@ function startDrill(id,ids,eligible){
  const start=performance.now();
  function run(t){
   const ms=t-start,p=coords[id],lead=$('.node.'+id);
-  if(!lead||!p||view!=='map'||quiet||dialog.open||document.hidden||ms>1900+step*(ids.length-1)){cancel();return}
+  if(!lead||!p||hasCommand(byId(id))||view!=='map'||quiet||dialog.open||document.hidden||ms>1900+step*(ids.length-1)){cancel();return}
   if(lead!==boss){
    boss=lead;boss.classList.add('drilling');
    boss.querySelector('.effect').innerHTML=whistle+'<b>FWEEET!</b>';
@@ -773,6 +846,7 @@ document.addEventListener('click',e=>{
  case 'dismiss':dialog.close();break;
  case 'history':case 'all-msg':historyFor();break;
  case 'drill':drill();break;
+ case 'rally':rally();break;
  case 'rail-open':document.body.classList.toggle(innerWidth>1100&&!multi?'maponly':'mobile-rail');break;
  case 'close-rail':document.body.classList.remove('mobile-rail');break;
  case 'find-live':$('#q').hidden=!$('#q').hidden;$('#q').value='';dispatch();if(!$('#q').hidden)$('#q').focus();break;
@@ -850,7 +924,8 @@ setInterval(()=>{
  if(!agents.length||quiet||view!=='map'||dialog.open)return;
  tick++;
  if(tick%7===0){const pool=agents.filter(a=>matches(a)&&a.state!=='idle');if(pool.length){const a=pool[Math.floor(tick/7)%pool.length];react(a.id,triggerFor(a))}}
- if(tick%7===3)drill(false)
+ if(tick%7===3)drill(false);
+ if(tick%7===6)rally(false)
 },1000);
 function frame(t){if(!quiet&&boardW>1)animateWorld(t);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

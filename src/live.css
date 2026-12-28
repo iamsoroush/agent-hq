@@ -423,7 +423,7 @@ body.working-now #counts button[data-state=working] .status-dot{box-shadow:0 0 8
  --action-period:1.55s;--body-motion:work-search;--hand-motion:work-swing;
  --beat:var(--delay);
 }
-#land .node[data-state=working]:not(.feeling):not(.struck):not(.drilling) .actor{
+#land .node[data-state=working]:not(.feeling):not(.struck):not(.drilling):not(.commanding):not(.saluting) .actor{
  animation:var(--body-motion) var(--action-period) cubic-bezier(.42,.05,.33,1) var(--beat) infinite;
  transform-origin:50% 91%
 }
@@ -621,3 +621,43 @@ body.working-now #counts button[data-state=working] .status-dot{box-shadow:0 0 8
 .ended-run+.ended-run{margin-top:4px}
 .ended-run b{color:#e5edf1}
 .ended-run time{white-space:nowrap;font-size:11px}
+
+/* A banner signal and staggered salutes for team leads. */
+#rally{white-space:nowrap;gap:5px}
+#rally svg{width:18px;height:17px;flex:none}
+#land .node:is(.commanding,.saluting) .activity-prop,
+#land .node:is(.commanding,.saluting) .emote{opacity:0!important}
+#land .node.commanding .art .actor{transform-origin:50% 90%;animation:call-formation 2.4s both}
+#land .node .field-command{position:absolute;inset:0;pointer-events:none;z-index:7}
+#land .field-command .command-flag{
+ position:absolute;width:87%;height:auto;left:69%;bottom:9%;transform-origin:16% 83%;
+ animation:raise-standard 2.4s both;overflow:visible;filter:drop-shadow(1px 3px 1px #130e26aa)
+}
+#land .command-flag .flag-cloth{transform-origin:16px 32px;animation:unfurl .36s ease-in-out infinite alternate}
+#land .field-command i{
+ position:absolute;bottom:-10%;left:-5%;width:110%;height:39%;border:3px solid #fff29e;
+ border-radius:50%;box-shadow:0 0 7px #ffbd42,inset 0 0 8px var(--kit);
+ animation:rally-pulse 1.3s .3s both
+}
+#land .field-command i+i{animation-delay:.78s}
+#land .node.saluting .art .actor{animation:stand-tall 1.1s both;transform-origin:50% 90%}
+#land .salute-mark{position:absolute;pointer-events:none;right:-13%;top:10%;width:43%;z-index:8;animation:double-chevron 1.1s both;filter:drop-shadow(1px 2px 1px #31162f)}
+#land .salute-mark svg{display:block;width:100%;height:auto}
+@keyframes call-formation{
+ 0%,100%{transform:none}
+ 10%{transform:scale(1.12,.78) rotate(-8deg)}
+ 20%,47%,71%{transform:scale(.98,1.1) rotate(-9deg)}
+ 33%,59%,86%{transform:scale(1.04,.97) rotate(9deg)}
+}
+@keyframes raise-standard{
+ 0%,100%{opacity:0;transform:scale(.25) rotate(75deg)}
+ 10%{opacity:1;transform:scale(.72) rotate(41deg)}
+ 21%,47%,71%{transform:scale(1.08) rotate(-27deg)}
+ 33%,59%,85%{opacity:1;transform:rotate(9deg)}
+}
+@keyframes unfurl{from{transform:scaleX(.84) skewY(-7deg)}to{transform:scaleX(1) skewY(7deg)}}
+@keyframes rally-pulse{0%{opacity:0;transform:scale(.6)}20%{opacity:1}100%{opacity:0;transform:scale(1.72)}}
+@keyframes stand-tall{0%,100%{transform:none}15%{transform:scale(1.16,.69)}32%{transform:translateY(-13%) scale(.86,1.05)}57%,79%{transform:rotate(-11deg) scale(.95,1.07)}}
+@keyframes double-chevron{0%,100%{opacity:0;transform:translateY(40%) scale(.5)}31%,68%{opacity:1;transform:translateY(-22%) scale(1.16)}51%{transform:translateY(0)}}
+@media(max-width:1130px){#rally span{display:none}}
+@media(max-width:600px){#rally{padding:6px}#area-jumps{min-width:0}}

@@ -6,10 +6,10 @@ base=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:4173/'
 fixture="""() => {
  stream.close();endDrills();currentProject='';quiet=false;motion();
  const sample=[
- ['Kian',null,'team-lead','waiting','Awaiting your input'],
+ ['Kian',null,'coordinator','waiting','Awaiting your input'],
  ['Bijan','w0','engineer','idle','Available'],
  ['Ava','w0','reviewer','done','Review complete'],
- ['Tara',null,'team-lead','blocked','Waiting on workers'],
+ ['Tara',null,'coordinator','blocked','Waiting on workers'],
  ['Behnam','w3','engineer','working','Building the parser'],
  ['Marjan','w3','tester','working','Testing the filters'],
  ['Roya','w3','designer','working','Drawing the cards']];
@@ -33,7 +33,7 @@ def test():
   errors=[]
   q.on('pageerror',lambda err:errors.append(str(err)[:150]))
   q.goto(base)
-  q.wait_for_selector('.node .overhead')
+  q.wait_for_selector('#health.online')
   v=q.evaluate
   v(fixture)
   v("""() => {
@@ -69,6 +69,27 @@ def test():
   q.set_viewport_size({'width':390,'height':844})
   q.wait_for_selector('#drill')
   assert v("document.body.scrollWidth<=innerWidth && !!$('#motion').offsetWidth")
+  q.set_viewport_size({'width':1440,'height':850})
+  v('''() => {
+    quiet=false; motion(); focus='';tick=6;
+    Object.assign(byId('w0'),{characterId:'team-lead',role:'Team Lead',state:'working',lead:true,team:'w0',teamName:'Search'});
+    Object.assign(byId('w1'),{parent:null,team:'w0',state:'working'});
+    Object.assign(byId('w2'),{state:'working'});
+    refresh();drill(false);rally(false);
+  }''')
+  q.wait_for_selector('.w0.commanding .command-flag')
+  q.wait_for_selector('.w1.saluting .salute-mark')
+  assert v("!$('#lash [data-parent=w0]') && !!$('.w3.drilling') && !$('.w0.drilling')")
+  v("layout()")
+  q.wait_for_selector('.w2.saluting .salute-mark')
+  assert v("!$('.w2.struck,.w1.struck') && !$('#packet .parcel') && data.links.length===5")
+  v("quiet=true;motion()")
+  assert v("!$('.commanding,.saluting,.field-command,.salute-mark,.drilling,.struck') && rallies.size===0")
+  v("quiet=false;motion();byId('w0').lead=false;byId('w0').team=null;byId('w1').team=null;refresh()")
+  q.click('#rally')
+  q.wait_for_selector('.w0.commanding .command-flag')
+  assert v("!$('#lash [data-parent=w0]')")
+  print('Lead waves a standard, teammates and workers salute. Ordinary parents still crack the whip.')
   assert not errors,errors
   print('Simultaneous families, completion, pause, focus, hover history and mobile controls passed.')
   browser.close()
