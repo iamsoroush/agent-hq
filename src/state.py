@@ -25,7 +25,12 @@ class Store:
     def call(self,kind):
         self.c.execute('insert into calls values(?,?)',(time.time(),kind))
     def totals(self,now):
-        midnight=datetime.datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+        local=datetime.datetime.fromtimestamp(now)
+        try:
+            midnight=local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+        except (OSError,OverflowError):
+            # Windows cannot round-trip local midnights near the Unix epoch.
+            midnight=now-(local-datetime.datetime.combine(local.date(),datetime.time())).total_seconds()
         t,n,h,a,last=self.c.execute("select max(t),count(*) filter(where t>=?),count(*) filter(where kind='classify' and t>?),count(*) filter(where kind='classify' and t>=?),max(t) filter(where kind='classify') from calls",(midnight,now-3600,midnight)).fetchone()
         batches=self.c.execute("select count(*) from calls where kind='assignment' and t>=?",(midnight,)).fetchone()[0]
         return dict(last=t or 0,today=n,hour=h,auto=a,lastAuto=last or 0,assignmentBatches=batches)

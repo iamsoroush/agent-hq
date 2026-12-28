@@ -53,6 +53,10 @@ def check(home):
     try:
         children.append(launch_fixture(home,project,'@openai/codex/bin/codex.js',log))
         children.append(launch_fixture(home,project,'@anthropic-ai/claude-code/cli.js',transcript))
+        if LINUX:
+            for fixture in children:
+                proc = Path('/proc') / str(fixture.pid)
+                print('Fixture process name:', (proc/'comm').read_text().strip())
         registry = sessions / (str(children[-1].pid)+'.json')
         record = dict(sessionId=sid,cwd=str(project),startedAt=time.time()*1000,
                       name='Example label',nameSource='user')

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 LINUX = sys.platform.startswith('linux')
+# Some Node versions expose the main thread's label as the process name.
+RUNTIMES = ('node', 'nodejs', 'bun', 'mainthread')
 WINDOWS = sys.platform == 'win32'
 
 
@@ -35,7 +37,7 @@ def cli_kind(name, argv=()):
         return 'claude'
     if stem == 'codex' or re.fullmatch(r'codex-(?:x86_64|aarch64)-(?:pc-windows-msvc|apple-darwin|unknown-linux-musl)', stem):
         return 'codex'
-    if stem in ('node', 'nodejs', 'bun') and len(argv) > 1:
+    if stem in RUNTIMES and len(argv) > 1:
         script = argv[1].lower().replace('\\', '/')
         if script.endswith(('/@anthropic-ai/claude-code/cli.js', '/bin/claude')):
             return 'claude'
@@ -69,7 +71,7 @@ def linux_processes():
             if proc.stat().st_uid != os.getuid():
                 continue
             name = (proc / 'comm').read_text(errors='replace').strip()
-            if not cli_kind(name) and name not in ('node', 'nodejs', 'bun'):
+            if not cli_kind(name) and name.casefold() not in RUNTIMES:
                 continue
             argv = (proc / 'cmdline').read_bytes().decode(errors='replace').split('\0')
             kind = cli_kind(name, argv)
@@ -90,7 +92,7 @@ def portable_processes():
     for proc in psutil.process_iter():
         try:
             name = proc.name()
-            if not cli_kind(name) and name.lower().removesuffix('.exe') not in ('node','nodejs','bun'):
+            if not cli_kind(name) and name.lower().removesuffix('.exe') not in RUNTIMES:
                 continue
             if proc.username() != owner:
                 continue

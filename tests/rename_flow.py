@@ -8,8 +8,6 @@ from playwright.async_api import async_playwright
 from server import Service
 async def run(tmp):
     project=tmp/'project';project.mkdir()
-    proc=tmp/'53';proc.mkdir()
-    (proc/'stat').write_text('0 '*21+'1902')
     c=tmp/'claude';d=tmp/'codex'
     d.mkdir()
     (c/'sessions').mkdir(parents=True)
@@ -23,7 +21,6 @@ async def run(tmp):
     def write_codex(title):
         with cd.open('a') as f:f.write(json.dumps(dict(id=codex,thread_name=title))+'\n')
     change('Search Lead','user');write_codex('Generated initial title')
-    codexp=tmp/'54';(codexp/'fd').mkdir(parents=True)
     (d/'sessions').mkdir()
     transcript=d/'sessions'/('rollout-'+codex+'.jsonl')
     transcript.write_text(json.dumps({'type':'session_meta','payload':dict(id=codex,cwd=str(project),source='cli')})+'\n')
@@ -33,7 +30,11 @@ async def run(tmp):
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         cfg=SimpleNamespace(projects=[str(project)],harness='none',model='default',effort='medium',tailscale=False,auto=False,port=port)
         app=Service(cfg)
-        running=asyncio.create_task(app.run())
+        # Suppress the ephemeral browser sign-in link in test logs.
+        async def start():
+            with patch('server.print',lambda *args,**kwargs:None):
+                await app.run()
+        running=asyncio.create_task(start())
         try:
             async with async_playwright() as play:
                 b=await play.chromium.launch(args=['--no-sandbox'])
