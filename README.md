@@ -22,7 +22,7 @@ AgentHQ includes foreground launchers for Ubuntu, macOS and Windows. It reads lo
 | macOS | Bash launcher, process inspection and polling | Keep the terminal open |
 | Windows | PowerShell with a native Windows launcher, process inspection and polling | Keep the terminal open |
 
-[Platform checks](https://github.com/iamsoroush/agent-hq/actions/workflows/compatibility.yml) test installation, process discovery, renames and shutdown with disposable fixtures. These do not require Claude or Codex logins. Check the latest job for your OS. macOS support is experimental pending native verification.
+[Platform checks](https://github.com/iamsoroush/agent-hq/actions/workflows/compatibility.yml) test installation, process discovery, renames and shutdown with disposable fixtures. The [compatibility run on Ubuntu, Apple Silicon macOS and Windows](https://github.com/iamsoroush/agent-hq/actions/runs/52353246433) passed. It used real local processes with simulated session records and tested updates in Chromium. It did not sign in to Claude or Codex or make model calls.
 
 ### Ubuntu and macOS
 
