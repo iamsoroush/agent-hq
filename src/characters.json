@@ -1,0 +1,250 @@
+{
+  "schemaVersion": 1,
+  "selectorField": "characterId",
+  "fallback": "generalist",
+  "selection": "Use the work the agent performs. Select the matching ID or omit it for role matching. Never infer a job from a team, a provider or a parent. The UI preserves the original role.",
+  "example": {
+    "role": "Tester",
+    "provider": "Codex",
+    "parent": "bolt",
+    "characterId": "tester"
+  },
+  "entries": [
+    {
+      "id": "tester",
+      "role": "Tester",
+      "name": "Alchemist",
+      "aliases": [
+        "qa",
+        "quality assurance",
+        "test engineer",
+        "sdet"
+      ],
+      "job": "Runs test cases",
+      "appearance": "Test vials, goggles or a scan lens",
+      "animation": "Bubbles rise before a pass or retry stamp appears",
+      "behavior": "Fills a vial, checks the result, then stamps a pass or flags a failure.",
+      "work": [
+        "Testing the build",
+        "Running edge cases",
+        "Retesting fixes"
+      ]
+    },
+    {
+      "id": "reviewer",
+      "role": "Reviewer",
+      "name": "Inspector",
+      "aliases": [
+        "code reviewer",
+        "peer reviewer",
+        "auditor"
+      ],
+      "job": "Checks changes",
+      "appearance": "Clipboard, monocle or holographic tablet",
+      "animation": "Check marks appear in sequence",
+      "behavior": "Marks checklist items one by one and seals the review.",
+      "work": [
+        "Checking the diff",
+        "Verifying sources",
+        "Reading findings"
+      ]
+    },
+    {
+      "id": "team-lead",
+      "role": "Team Lead",
+      "name": "Marshal",
+      "aliases": [
+        "lead",
+        "outcome lead",
+        "team leader"
+      ],
+      "job": "Directs the team",
+      "appearance": "Royal cape, gold crown and scepter",
+      "animation": "Signals the team with a waving standard",
+      "behavior": "Raises a standard and signals the next assignment with a burst of light.",
+      "work": [
+        "Assigning work",
+        "Reading updates",
+        "Checking priorities"
+      ]
+    },
+    {
+      "id": "designer",
+      "role": "Designer",
+      "name": "Painter",
+      "aliases": [
+        "ux",
+        "ui",
+        "product designer",
+        "design"
+      ],
+      "job": "Designs interfaces",
+      "appearance": "Beret, brush and pigment palette",
+      "animation": "Paints swatches and checks contrast",
+      "behavior": "Swipes a paintbrush across a canvas and compares three color swatches.",
+      "work": [
+        "Sketching the layout",
+        "Comparing colors",
+        "Testing text size"
+      ]
+    },
+    {
+      "id": "integrator",
+      "role": "Integrator",
+      "name": "Mechanic",
+      "aliases": [
+        "integration",
+        "release manager",
+        "merger"
+      ],
+      "job": "Integrates changes",
+      "appearance": "Construction helmet and wrench",
+      "animation": "Turns a tool across a merge diagram",
+      "behavior": "Brings two branches together and locks the merge with a turning wrench.",
+      "work": [
+        "Comparing branches",
+        "Checking builds",
+        "Preparing a merge"
+      ]
+    },
+    {
+      "id": "engineer",
+      "role": "Engineer",
+      "name": "Builder",
+      "aliases": [
+        "developer",
+        "coder",
+        "implementer",
+        "programmer",
+        "software engineer",
+        "backend",
+        "frontend"
+      ],
+      "job": "Writes code",
+      "appearance": "Goggles and plans or a portable terminal",
+      "animation": "Types into a command prompt",
+      "behavior": "Types into a floating terminal and runs the build.",
+      "work": [
+        "Reading the code",
+        "Writing changes",
+        "Running the build"
+      ]
+    },
+    {
+      "id": "researcher",
+      "role": "Researcher",
+      "name": "Pathfinder",
+      "aliases": [
+        "research",
+        "investigator",
+        "explorer"
+      ],
+      "job": "Finds sources",
+      "appearance": "Telescope or scanning lens",
+      "animation": "Scans a document from edge to edge",
+      "behavior": "Sweeps a lens over the terrain and locks onto a new source.",
+      "work": [
+        "Reading references",
+        "Finding sources",
+        "Checking citations"
+      ]
+    },
+    {
+      "id": "writer",
+      "role": "Writer",
+      "name": "Scribe",
+      "aliases": [
+        "technical writer",
+        "documentation",
+        "docs",
+        "copywriter"
+      ],
+      "job": "Writes documentation",
+      "appearance": "Quill, book and scroll",
+      "animation": "Writes several lines and turns the page",
+      "behavior": "Fills a scroll with a moving quill and starts another page.",
+      "work": [
+        "Drafting a guide",
+        "Checking headings",
+        "Editing examples"
+      ]
+    },
+    {
+      "id": "security",
+      "role": "Security",
+      "name": "Sentinel",
+      "aliases": [
+        "security reviewer",
+        "security engineer",
+        "guard"
+      ],
+      "job": "Checks safeguards",
+      "appearance": "Plumed helmet and padlock shield",
+      "animation": "Sweeps a security scanner over the shield",
+      "behavior": "Scans a shield from top to bottom and snaps its lock shut.",
+      "work": [
+        "Checking safeguards",
+        "Auditing settings",
+        "Verifying the fix"
+      ]
+    },
+    {
+      "id": "analyst",
+      "role": "Analyst",
+      "name": "Surveyor",
+      "aliases": [
+        "data analyst",
+        "metrics",
+        "evaluator"
+      ],
+      "job": "Compares results",
+      "appearance": "Measuring tools and bar chart",
+      "animation": "Plots three animated columns",
+      "behavior": "Builds a bar chart and marks the strongest result.",
+      "work": [
+        "Comparing metrics",
+        "Reading results",
+        "Plotting changes"
+      ]
+    },
+    {
+      "id": "coordinator",
+      "role": "Coordinator",
+      "name": "Foreman",
+      "aliases": [
+        "manager",
+        "dispatcher",
+        "orchestrator"
+      ],
+      "job": "Coordinates tasks",
+      "appearance": "Signal rings and a whistle or a lookout scope",
+      "animation": "Sends pulsing signals",
+      "behavior": "Directs work between stations with a whistle and signal rings.",
+      "work": [
+        "Sorting tasks",
+        "Checking handoffs",
+        "Reading replies"
+      ]
+    },
+    {
+      "id": "generalist",
+      "role": "Generalist",
+      "name": "Scout",
+      "aliases": [
+        "assistant",
+        "helper",
+        "utility",
+        "other"
+      ],
+      "job": "Handles other tasks",
+      "appearance": "Utility belt and compass",
+      "animation": "Finds a heading with a rotating needle",
+      "behavior": "Checks a spinning compass and picks a new direction.",
+      "work": [
+        "Reading the brief",
+        "Checking progress",
+        "Preparing a handoff"
+      ]
+    }
+  ]
+}

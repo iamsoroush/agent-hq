@@ -1,0 +1,28 @@
+# Never track local observations or login state.
+*.sqlite*
+*.db
+*.db-*
+*.jsonl
+*.log
+*.session
+live.json
+run/
+.local/
+.config/
+.claude*/
+.codex/
+.env
+.env.*
+*.pem
+*.key
+
+# Python environments and test output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.coverage
+.pytest_cache/
+test-results/
+playwright-report/
+.DS_Store
