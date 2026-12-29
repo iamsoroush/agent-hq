@@ -125,7 +125,7 @@ Hover a character or tap it for details. **Copy** uses the native session ID whe
 
 **Team Leads** raise their standard. Teammates and workers salute in sequence. Select **Rally team** to replay it. Simorgh receives separate counts for direct workers and team members. Choosing Team Lead requires a registered lead or evidence of an explicit appointment. Delegating subagents alone does not establish that role.
 
-**Other parents** have a brass leash for each open subagent. It sways and pulls taut with the cartoon whip. Blue dashed lines still show actual exchanges with workers. Only message routes open history. Select **Blow whistle** to include idle workers. Focus a banner to limit the action to one group. Both animations run locally and never send messages or change task states. Pause animations without pausing the feed.
+**Other parents** have a brass leash for each open subagent. It sways and pulls taut with the cartoon whip. After a pair exchanges messages, click the leash to open its history. New messages travel along the same chain. Select **Blow whistle** to include idle workers. Focus a banner to limit the action to one group. Both animations run locally and never send messages or change task states. Pause animations without pausing the feed.
 
 ## Run in the background
 

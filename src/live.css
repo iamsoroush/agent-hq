@@ -71,7 +71,7 @@ body.hq{display:flex;flex-direction:column;--bar:66px;--rail:clamp(315px,25vw,40
 #units{z-index:2}
 #packet{z-index:5}
 #roads .cord{fill:none;stroke:#ffe59a;stroke-width:1.8;filter:drop-shadow(0 1px 2px #100b08);opacity:.65}
-#roads .hit{stroke:transparent;stroke-width:15;pointer-events:stroke;fill:none;cursor:pointer}
+#roads .hit,#leashes .hit{stroke:transparent;stroke-width:15;pointer-events:stroke;fill:none;cursor:pointer}
 #roads g:hover .cord,#roads g.highlight .cord{opacity:1;stroke:#fff6c1;stroke-width:3}
 /* A brass chain and a swivel at either end, independent of message paths. */
 #leashes{position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:hidden;pointer-events:none;fill:none;stroke-linecap:round}
@@ -82,8 +82,8 @@ body.hq{display:flex;flex-direction:column;--bar:66px;--rail:clamp(315px,25vw,40
 .leash .chain-pins{stroke:#fff2b7;stroke-width:1.8;stroke-dasharray:5 8;stroke-dashoffset:6.5}
 .leash .swivel{fill:#402820;stroke:#ffe4a1;stroke-width:2.5;filter:drop-shadow(0 1px 1px #05070d)}
 .leash.muted{opacity:.16}
-.leash.highlight .chain-links{stroke:#ffdd89}
-.leash.highlight .chain-pins{stroke:white}
+.leash.highlight .chain-links,.leash[data-pair]:hover .chain-links{stroke:#ffdd89}
+.leash.highlight .chain-pins,.leash[data-pair]:hover .chain-pins{stroke:white}
 #roads .delegated:not(.highlight):not(:hover) .cord{stroke-width:1.8;opacity:.8}
 .parcel{position:absolute;font-size:25px;line-height:1.1;filter:drop-shadow(0px 1px 5px #452e00);color:#ffeb96;text-shadow:1px 1px #2e1a0a}
 footer{border-top:1px solid #354643;border-bottom:0}
@@ -244,7 +244,7 @@ body.hq{--bar:58px}
 #land .node .label .name{width:auto;max-width:106px}
 #roads .cord{stroke-width:1.9;stroke:#ffe393;stroke-linecap:round;filter:drop-shadow(0px 1px 2px #02080e);opacity:.79}
 #roads .peer .cord{stroke:var(--peer);stroke-width:2.2;opacity:.95}
-#roads .delegated .cord{stroke:#8adcff;stroke-width:2.4;stroke-dasharray:6 5;opacity:.95}
+#roads .delegated .cord{stroke:#8adcff;stroke-width:2.4;opacity:.95}
 #roads .shadowline{stroke:#0b141caf;fill:none;stroke-width:5px}
 #roads g:not(.highlight).muted{opacity:.09}
 #roads .hit{stroke-width:12px}

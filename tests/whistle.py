@@ -32,19 +32,46 @@ def test():
   q.set_default_timeout(9500)
   errors=[]
   q.on('pageerror',lambda err:errors.append(str(err)[:150]))
+  q.route('**/api/history*',lambda route:route.fulfill(json=[]))
   q.goto(base)
   q.wait_for_selector('#health.online')
   v=q.evaluate
   v(fixture)
   assert v("leashes.size===5 && $$('#leashes .leash').length===5")
   v("window.realLinks=data.links;data.links=[];layout()")
-  assert v("leashes.size===5 && !$('#roads [data-pair],#packet .parcel')")
+  assert v("leashes.size===5 && !$('[data-pair],#leashes .hit,#packet .parcel')")
   v("byId('w4').parent='w0';layout()")
   assert v("leashes.get('w4').owner==='w0' && !$('.leash[data-owner=w3][data-worker=w4]')")
   v("byId('w4').parent=null;layout()")
   assert v("leashes.size===4 && !$('.leash[data-worker=w4]')")
   v("byId('w4').parent='w3';data.links=realLinks;layout()")
-  assert v("leashes.size===5 && $$('#roads [data-pair]').length===5")
+  assert v("$$('#leashes [data-pair]').length===5 && !$('#roads .cord')")
+  # Verify that clicks on the chain itself open the real pair's history.
+  v("quiet=true;motion();layout()")
+  xy=v('''() => {
+    const path=leashes.get('w6').path, box=$('#leashes').getBoundingClientRect();
+    const pt=path.getPointAtLength(path.getTotalLength()/2);
+    return {x:box.left+pt.x,y:box.top+pt.y};
+  }''')
+  q.mouse.click(**xy)
+  q.wait_for_selector('#past')
+  assert q.locator('#panel-heading').inner_text()=='Tara ↔ Roya'
+  q.click('#dismiss')
+  v("quiet=false;motion();tick=3")
+  for sender,receiver in [('w3','w6'),('w6','w3')]:
+   assert v('''([sender,to])=>{
+     courier({sender,to});
+     const tag=$('#packet .parcel'),anim=tag.getAnimations()[0];
+     anim.pause();
+     const path=leashes.get('w6').path, box=$('#leashes').getBoundingClientRect();
+     const follows=[0,.5,1].every(t=>{
+       anim.currentTime=t*2300;
+       const point=path.getPointAtLength((sender==='w3'?t:1-t)*path.getTotalLength());
+       const r=tag.getBoundingClientRect();
+       return Math.hypot(r.left+r.width/2-box.left-point.x,r.top+r.height/2-box.top-point.y)<4;
+     });
+     anim.cancel();tag.remove();return follows;
+   }''',[sender,receiver])
   print('Leashes follow reassignment independently of message history.')
   v("""() => {
     endDrills();window.hits=new Set();window.leads=new Set();
@@ -95,6 +122,7 @@ def test():
   }''')
   q.wait_for_selector('.w0.commanding .command-flag')
   assert v("leashes.size===3 && !$('.leash[data-owner=w0]') && !leashes.has('w1') && !leashes.has('w2')")
+  assert v("$$('#roads .cord').length===2 && !!$('#roads .peer') && getComputedStyle($('#roads .delegated .cord')).strokeDasharray==='none'")
   q.wait_for_selector('.w1.saluting .salute-mark')
   assert v("!$('#lash [data-parent=w0]') && !!$('.w3.drilling') && !$('.w0.drilling')")
   v("layout()")

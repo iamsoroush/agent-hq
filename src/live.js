@@ -471,10 +471,14 @@ function curve(a,b){
  const lift=Math.min(pathLen*.34,160),mx=(start.x+end.x)/2;
  return 'M'+start.x+' '+(start.y-8)+' Q'+(mx+(Math.abs(end.x-start.x)<80?lift:0))+' '+((start.y+end.y)*.5-lift)+' '+end.x+' '+(end.y-8)
 }
-// Leashes belong to the parent relationship. Only real message routes go
-// in #roads, receive couriers or open a conversation when clicked.
+// The chain is the only visible path for a leashed pair. Only a real
+// exchange makes it clickable or sends a courier down it.
 const leashes=new Map();
 let leashFrame=0;
+function leashBetween(a,b){
+ const one=leashes.get(a),two=leashes.get(b);
+ return one?.owner===b?one:two?.owner===a?two:null;
+}
 function layLeashes(){
  const links=[];
  for(const kid of agents){
@@ -533,25 +537,39 @@ function paintLeashes(t,force=false){
    d+=' C'+(sx+bend+x)+' '+(sy+drop+swing)+' '+(ex+bend-x)+' '+(ey-drop+swing)+' '+ex+' '+ey;
   }
   l.path.setAttribute('d',d);
+  if(l.hit)l.hit.setAttribute('d',d);
   l.ends[0].setAttribute('cx',sx);l.ends[0].setAttribute('cy',sy);
   l.ends[1].setAttribute('cx',ex);l.ends[1].setAttribute('cy',ey);
  }
 }
 function routes(){
  $('#roads').innerHTML=data.links.filter(([a,b])=>coords[a]&&coords[b]).map(([a,b])=>{
-  let p=curve(a,b);
-  const first=byId(a),second=byId(b);
+  const first=byId(a),second=byId(b),chain=leashBetween(a,b);
+  const label=primaryName(first)+' ↔ '+primaryName(second);
+  if(chain){
+   const group=chain.path.parentNode;
+   group.dataset.pair=a+' '+b;
+   group.insertAdjacentHTML('beforeend','<path class="hit"><title>'+esc(label)+'</title></path>');
+   chain.hit=group.lastElementChild;
+   chain.hit.setAttribute('d',chain.path.getAttribute('d'));
+   return '';
+  }
+  const p=curve(a,b);
   const rel=first.parent===b||second.parent===a?'delegated':(first.team&&first.team===second.team?'peer':'cross');
   const muted=!matches(first)||!matches(second);
   const tint=coords[a].tint;
-  return '<g class="'+rel+(muted?' muted':'')+'" style="--peer:'+tint+'" data-pair="'+a+' '+b+'"><path class="shadowline" d="'+p+'"/><path class="cord" d="'+p+'"/>'+(rel==='peer'?'<path class="team-stitch" d="'+p+'"/>':'')+'<path class="hit" d="'+p+'"><title>'+esc(primaryName(byId(a))+' ↔ '+primaryName(byId(b)))+'</title></path></g>'
+  return '<g class="'+rel+(muted?' muted':'')+'" style="--peer:'+tint+'" data-pair="'+a+' '+b+'"><path class="shadowline" d="'+p+'"/><path class="cord" d="'+p+'"/>'+(rel==='peer'?'<path class="team-stitch" d="'+p+'"/>':'')+'<path class="hit" d="'+p+'"><title>'+esc(label)+'</title></path></g>'
  }).join('')
 }
 function courier(e){
  if(!coords[e.to]||!coords[e.sender]||quiet||document.hidden||view!=='map')return;
  const tag=document.createElement('div');tag.className='parcel';tag.textContent='✉';
- tag.style.offsetPath='path("'+curve(e.sender,e.to)+'")';tag.style.offsetRotate='0deg';$('#packet').appendChild(tag);
- const fly=tag.animate([{offsetDistance:'0%'},{offsetDistance:'100%'}],{duration:2300,easing:'ease-in-out',fill:'both'});
+ const chain=leashBetween(e.sender,e.to);
+ const reverse=chain?.kid===e.sender;
+ tag.style.offsetPath=chain?'url(#'+chain.id+')':'path("'+curve(e.sender,e.to)+'")';
+ tag.style.offsetRotate='0deg';$('#packet').appendChild(tag);
+ const stops=reverse?['100%','0%']:['0%','100%'];
+ const fly=tag.animate(stops.map(offsetDistance=>({offsetDistance})),{duration:2300,easing:'ease-in-out',fill:'both'});
  fly.onfinish=()=>{tag.remove();react(e.to,'startled')};
 }
 const reactions={
