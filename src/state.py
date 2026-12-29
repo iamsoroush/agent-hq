@@ -132,6 +132,7 @@ class Board:
             context=dict(v,direct_workers=worker_counts[sid],
                          other_team_members=max(0,team_sizes[v.get('team')]-1))
             assessment=self.reviews.plan(uid,context,r,label,sessions[sid],latest,messages,facts,now,self.describe)
+            questions=list(r.pending_inputs.values()) if r else []
             sent=[]
             for ev in messages:
                 raw=ev['target']
@@ -155,7 +156,8 @@ class Board:
                     for run in v.get('recent_runs',())]
             a=dict(id=uid,sessionId=session_id,ownerSessionId=parent_session_id,name=name,fa=POOL.get(name,''),label=sessions[sid],sessionName=sessions[sid],provider=v['provider'],model=model,effort=effort,
                 **assessment,
-                recentSubagents=recent,
+                recentSubagents=recent,questions=questions,
+                needsInput=not parent and (bool(questions) or assessment['state']=='waiting'),
                 parent=parent,team=team,lead=bool(v.get('lead')),teamName=v.get('team_name','') if team else '',branch=v.get('branch',''),folder=Pathname(v['cwd']),pane=short(v.get('pane'),20),
                 updated=touched,started=v.get('started') or 0,sent=sent[-2:][::-1])
             agents.append(a)

@@ -111,17 +111,21 @@ Select **Simorgh** to see wake counts, pending work and errors, or ask a questio
 | On the map | How to use it |
 | --- | --- |
 | **Working**, **Idle**, **Needs input**, **Blocked**, **Done**, **Error** | Select a status to highlight matching agents. A waving agent needs your input. A blocked worker may be waiting for its parent. Check the original CLI to reply or approve work. |
-| Matching uniforms and a shared crest | Claude teammates share a workspace. A role such as Reviewer is independent of team membership. |
+| Matching uniforms and a shared crest | The first Claude teammate creates a shared workspace. The last one leaving dissolves it. An idle teammate still counts until it leaves the roster. A lead title alone never creates a team. |
 | Blue boundary | A parent and its subagents. Hover the parent for a live roster and Claude runs marked finished in the last 30 minutes. A resumed worker returns under the same display name. |
 | Green and gold rings | Solo agents and independent agents with observed conversations. Select a connection to see recorded exchanges. A moving courier represents a new delivery. |
-| Nameplate | A stable Persian display name sits alongside the user-assigned session name, when available. The smaller line shows model and effort when reported. |
+| Nameplate | A gold header shows your assigned session name first. The Persian display name stays underneath. Without a custom name, the Persian name heads the plate. Hover or tap to read a long title in full. |
 | **Assignments**, **Dispatches**, **History** | Switch between live work and descriptions, search current messages, or inspect recent exchanges. Use the list view on narrow screens. |
+
+**Working and Needs input can overlap.** A Codex agent can ask a question and keep working. The amber question badge stays on the green activity label, and both filters include the agent. Hover or tap for all pending prompts, or open Dispatches. Reply in the original session. AgentHQ matches structured replies to individual questions. Tool acknowledgements and unrelated messages leave the prompts open. A cancelled request, an aborted turn or a new turn clears outstanding prompts from that turn. Passive detection depends on Codex recording the request and its reply in the observed transcript.
+
+**When a team dissolves**, the remaining agent returns to the parent group if it has subagents, the linked group if it has recorded exchanges with other open agents, or the solo group otherwise. Its role and session title are independent of that grouping.
 
 Hover a character or tap it for details. **Copy** uses the native session ID when available. A worker without a separate resumable session shows its owner's ID when known. Select **Characters** to browse the 12 roles. A character override only changes that browser's artwork.
 
 **Team Leads** raise their standard. Teammates and workers salute in sequence. Select **Rally team** to replay it. Simorgh receives separate counts for direct workers and team members. Choosing Team Lead requires a registered lead or evidence of an explicit appointment. Delegating subagents alone does not establish that role.
 
-**Other parents** keep the whistle and cartoon whip for working subagents. Select **Blow whistle** to include idle workers. Focus a banner to limit the action to one group. Both animations run locally and never send messages or change task states. Pause animations without pausing the feed.
+**Other parents** have a brass leash for each open subagent. It sways and pulls taut with the cartoon whip. Blue dashed lines still show actual exchanges with workers. Only message routes open history. Select **Blow whistle** to include idle workers. Focus a banner to limit the action to one group. Both animations run locally and never send messages or change task states. Pause animations without pausing the feed.
 
 ## Run in the background
 

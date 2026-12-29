@@ -54,8 +54,11 @@ function scopeFromURL(){
 }
 window.addEventListener('popstate',()=>setProject(scopeFromURL(),false));
 $('#mobile-project').onchange=e=>setProject(e.target.value);
+// Activity and a pending decision are independent for asynchronous questions.
+const needsInput=a=>!!a.needsInput||a.state==='waiting';
+const hasState=(a,k)=>k==='waiting'?needsInput(a):a.state===k;
 function projectBanner(project,w,h,x,y,people){
- const count=people.length,req=people.filter(a=>a.state==='waiting').length,working=people.filter(a=>a.state==='working').length;
+ const count=people.length,req=people.filter(needsInput).length,working=people.filter(a=>a.state==='working').length;
  const tone=projectTone(project.id);
  let content='<button data-project="'+project.id+'" class="project-title" title="Open '+esc(project.name)+'" style="top:'+y+'px;left:'+x+'px;width:'+w+'px;--tone:'+tone+'">'+projectMark(project.id)+'<strong>'+esc(project.name)+'</strong><small>'+count+' agent'+(count===1?'':'s')+'</small><span></span>';
  if(working&&w>310)content+='<small class="activity-info">'+working+' working</small>';
@@ -116,7 +119,7 @@ function purpose(a){
 function family(a){
  let labels=[];
  if(a.team)labels.push((a.lead?'Lead':'Teammate')+' · '+teamLabel(byId(a.team))+' team');
- if(a.parent)labels.push((byId(a.parent)?.name||'Parent')+'’s subagent');
+ if(a.parent)labels.push('Subagent of '+(primaryName(byId(a.parent))||'parent'));
  if(children(a).length)labels.push('Parent · '+children(a).length);
  if(!labels.length)labels.push(contacts(a).length?'Independent · Linked':'Solo');
  return labels.join(' · ');
@@ -124,12 +127,14 @@ function family(a){
 function teamLabel(a){return a?.teamName||a?.sessionName?.match(/\bo\d+\b/i)?.[0]?.toUpperCase()||(a?.name||'Agent')+'’s'}
 function matches(a){
  const mode=$('#filter').value,match=({'':true,team:!!a.team,parent:!!children(a).length,child:!!a.parent,solo:!a.team&&!a.parent&&!children(a).length&&!contacts(a).length,linked:!!contacts(a).length})[mode]??a.provider===mode;
- return match&&(!focus||coords[a.id]?.base===focus)&&(stateFilter==='all'||stateFilter===a.state)
+ return match&&(!focus||coords[a.id]?.base===focus)&&(stateFilter==='all'||hasState(a,stateFilter))
 }
-const target=e=>e?.to==='user'?'You':byId(e?.to)?.name||e?.dest||'Agent';
+const primaryName=a=>a?.sessionName||a?.name;
+const fullName=a=>a.sessionName?a.sessionName+' · '+a.name:a.name;
+const target=e=>e?.to==='user'?'You':primaryName(byId(e?.to))||e?.dest||'Agent';
 function sessionTag(a){
  if(!a?.sessionName)return '';
- return '<span class="session-tag" title="'+esc(a.sessionName)+'"><svg class="icon" viewBox="0 0 24 24" stroke-linejoin="round"><path d="M3 4h10l9 9-9 9-10-10z"/><circle cx="8" cy="9" r="1.5"/></svg><bdi dir="auto">'+esc(a.sessionName)+'</bdi></span>'
+ return '<span class="session-tag" title="'+esc(a.sessionName)+'"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" stroke-linejoin="round"><path d="M3 4h10l9 9-9 9-10-10z"/><circle cx="8" cy="9" r="1.5"/></svg><bdi dir="auto">'+esc(a.sessionName)+'</bdi></span>'
 }
 function caption(a){return a.fa?' <bdi lang="fa" dir="rtl">'+esc(a.fa)+'</bdi>':''}
 function toast(s){clearTimeout(toastTimer);$('#announce').textContent=s;$('#announce').hidden=false;toastTimer=setTimeout(()=>$('#announce').hidden=true,4300)}
@@ -137,7 +142,7 @@ function status(a){return '<span class="hint-text" data-state="'+a.state+'">'+es
 function counters(){
  document.body.classList.toggle('working-now',agents.some(a=>a.state==='working'));
  $('#counts').innerHTML=Object.keys(stateNames).map(k=>{
-  let n=k==='all'?agents.length:agents.filter(a=>a.state===k).length;
+  let n=k==='all'?agents.length:agents.filter(a=>hasState(a,k)).length;
   return !n&&['blocked','error'].includes(k)&&stateFilter!==k?'':'<button data-filter="'+k+'" data-state="'+k+'" class="'+(stateFilter===k?'selected':'')+'">'+(k==='all'?'':'<i class="status-dot"></i>')+stateNames[k]+' <b>'+n+'</b></button>'
  }).join('');
  const teams=agents.filter(a=>a.lead).length,workers=agents.filter(a=>a.parent).length;
@@ -148,12 +153,14 @@ function counters(){
 }
 function personRow(a,full=false){
  const e=a.sent[0];
- return '<button data-person="'+a.id+'" data-state="'+a.state+'">'+avatar(a.id)+'<span class="dispatchbody"><span class="dispatchline"><i class="status-dot"></i><b>'+esc(a.name)+'</b>'+(a.lead?crown:'')+teamBadge(a)+(full?caption(a)+' · '+esc(a.role):e?' → '+esc(trim(target(e),18)):'')+stamp(e?.at||a.updated)+'</span>'+sessionTag(a)+projectChip(a)+purpose(a)+(a.state==='waiting'||a.state==='working'||full?status(a):'')+'<span class="summarytext">'+esc(e?.text||a.summary)+'</span>'+(full?'<span class="hint-text">'+esc(family(a)+' · '+a.provider+' · '+fmt(a.model)+(a.effort?' · '+a.effort:''))+'</span>':'')+'</span></button>'
+ const prompt=a.questions?.[0];
+ const question=prompt?'<span class="question-preview"><b>'+(a.parent?'Needs parent':'Needs input')+' · </b>'+esc(prompt.title)+'</span>':'';
+ return '<button class="'+(needsInput(a)?'has-input':'')+'" data-person="'+a.id+'" data-state="'+a.state+'">'+avatar(a.id)+'<span class="dispatchbody"><span class="dispatchline"><i class="status-dot"></i>'+sessionTag(a)+'<b>'+esc(a.name)+'</b>'+(a.lead?crown:'')+teamBadge(a)+(full?caption(a)+' · '+esc(a.role):e?' → '+esc(trim(target(e),18)):'')+stamp(e?.at||a.updated)+'</span>'+question+projectChip(a)+purpose(a)+(a.state==='waiting'||a.state==='working'||full?status(a):'')+'<span class="summarytext">'+esc(e?.text||a.summary)+'</span>'+(full?'<span class="hint-text">'+esc(family(a)+' · '+a.provider+' · '+fmt(a.model)+(a.effort?' · '+a.effort:''))+'</span>':'')+'</span></button>'
 }
 function dispatch(){
  const query=$('#q').value.toLowerCase().replaceAll('ي','ی').replaceAll('ك','ک');
- const rows=agents.filter(matches).sort((x,y)=>(y.state==='waiting')-(x.state==='waiting')||(y.state==='working')-(x.state==='working')||y.updated-x.updated);
- const render=rows.filter(a=>[a.name,a.fa,a.role,a.sessionName,a.sessionId,a.provider,a.summary,a.purpose,a.projectName,...a.sent.map(e=>e.text)].join(' ').toLowerCase().includes(query));
+ const rows=agents.filter(matches).sort((x,y)=>needsInput(y)-needsInput(x)||(y.state==='working')-(x.state==='working')||y.updated-x.updated);
+ const render=rows.filter(a=>[a.name,a.fa,a.role,a.sessionName,a.sessionId,a.provider,a.summary,a.purpose,a.projectName,...(a.questions||[]).map(q=>q.title),...a.sent.map(e=>e.text)].join(' ').toLowerCase().includes(query));
  $('#dispatch-items').innerHTML=render.map(a=>personRow(a)).join('')||'<div class="emptybox">No matching agents</div>';
  if(view==='list')$('#roster').innerHTML=rows.map(a=>personRow(a,true)).join('')||'<div class="emptybox">No matching sessions</div>';
 }
@@ -237,44 +244,46 @@ function drawActors(html){
  existing.forEach(el=>el.remove())
 }
 
+function concurrentInput(a){return needsInput(a)&&a.state!=='waiting'}
 function person(a,pos){
+ const alert=concurrentInput(a)?'<span class="open-question"><b>?</b>Needs input'+(a.questions?.length>1?' ×'+a.questions.length:'')+'</span>':'';
  const {x,y,size,tint,hue,i,cell,kind,unit}=pos;
  const spec=characterFor(a),link=a.parent?'worker':children(a).length?'parent':a.team?'teammate':'independent';
  const act=a.state==='waiting'?'<span class="ask">?</span>':a.state==='done'?icon('check'):a.state==='idle'?icon('pause'):a.state==='working'?'<span class="equalizer"><i></i><i></i><i></i></span>':'!';
  const description=(showAssignments||a.state==='idle'&&a.summary==='Available')&&a.purpose;
  const work=description?a.purpose:showAssignments?'Pending description':a.state==='idle'&&a.summary==='Available'?'':a.state==='waiting'?(a.summary.includes('permission')?'Permission':'Awaiting your input'):a.summary;
- const extra=a.parent?'↳ '+esc(byId(a.parent)?.name||'Parent')+'’s subagent':
+ const extra=a.parent?'<span class="worker-ref">↳ '+esc(primaryName(byId(a.parent))||'Parent')+'’s subagent</span>':
    a.team?crest(a.team)+(kind==='squad'?'Parent · '+children(a).length:esc(teamLabel(byId(a.team)))+(children(a).length?' · Parent':a.lead?' · Lead':' · Teammate')):
    children(a).length?'Parent · '+children(a).length:kind==='linked'?'Independent · Linked':'Solo';
- const cls='node '+(cell<150?'compact-unit ':'')+a.id+' '+(a.lead?'leader ':'')+(a.provider==='Claude Code'?'imp ':'drone ')+link+(matches(a)?'':' faded');
+ const cls='node '+(a.sessionName?'named ':'')+(cell<150?'compact-unit ':'')+a.id+' '+(a.lead?'leader ':'')+(a.provider==='Claude Code'?'imp ':'drone ')+link+(matches(a)?'':' faded');
  return `<button class="${cls}" data-person="${a.id}" data-kind="${kind}" data-state="${a.state}" data-job="${spec.id}"
- aria-label="${esc([a.name,a.sessionName||'',a.role,family(a),stateNames[a.state]].join(', '))}"
+ aria-label="${esc([a.sessionName,a.name,a.role,family(a),stateNames[a.state],alert?'Needs input':''].filter(Boolean).join(', '))}"
  style="--uniform:${a.team?colors(a.team)[1]:hue};--unit:${unit}px;top:${y}px;left:${x}px;--cell:${cell}px;--hero:${size}px;--tint:${tint};--kit:${hue};--delay:-${i*.75}s">
  <span class="art"><span class="aura"></span><span class="pad"></span>${a.state==='working'?'<span aria-hidden="true" class="work-signal"><i></i><i></i><i></i></span>':''}
  <span class="actor">${sprite(a)}${uniform(a)}</span>
- <span class="overhead"><span class="work-state">${act}${stateNames[a.state]}</span>${work?'<span class="current-work '+(description?'purpose-line':'')+'">'+esc(description?work:trim(work,35))+'</span>':''}</span>
+ <span class="overhead"><span class="work-state">${act}${stateNames[a.state]}</span>${alert}${work?'<span class="current-work '+(description?'purpose-line':'')+'">'+esc(description?work:trim(work,35))+'</span>':''}</span>
  ${a.state==='working'?'<span class="activity-prop" aria-hidden="true">'+workGear(spec.id)+'</span>':''}<i class="fury"></i><i class="sweat"></i><i class="smoke"></i><span class="effect"></span><span class="emote" aria-hidden="true"></span></span>
- <span class="label"><span class="identity">${a.lead?crown:''}<span class="name">${esc(a.name)}</span><span class="role">${cell<140&&a.role==='Team Lead'?'Lead':esc(a.role)}</span></span>
- ${sessionTag(a)}<span class="affiliation">${extra}</span><span class="model">${serviceMark(a)}${esc(fmt(a.model))}${a.effort?' · '+esc(a.effort):''}</span></span></button>`
+ <span class="label">${sessionTag(a)}<span class="identity">${a.lead?crown:''}<span class="name">${esc(a.name)}</span><span class="role">${cell<140&&a.role==='Team Lead'?'Lead':esc(a.role)}</span></span>
+ <span class="affiliation">${extra}</span><span class="model">${serviceMark(a)}${esc(fmt(a.model))}${a.effort?' · '+esc(a.effort):''}</span></span></button>`
 }
 function formations(people=agents){
  const teams=[],families=[],solo=[],linked=[],workers=[];
  const roots=people.filter(a=>!a.parent);
- const parentOnly=new Set();
+ const grouped=new Set();
  for(const a of roots.filter(a=>a.lead)){
-    const peers=roots.filter(b=>b!==a&&b.team===a.id);
-    // One lead with only subordinate workers belongs in one hierarchy.
-    // Retain their crest, without laying out a second, empty team territory.
-    if(!peers.length&&children(a).length)parentOnly.add(a.id);
-    else teams.push({kind:'team',lead:a,members:[a,...peers]})
+   const peers=roots.filter(b=>b!==a&&b.team===a.id);
+   if(!peers.length)continue;
+   const members=[a,...peers];
+   members.forEach(m=>grouped.add(m.id));
+   teams.push({kind:'team',lead:a,members})
  }
  for(const a of people){
    const kids=children(a);
    if(kids.length){
-    if(a.parent||a.team&&!parentOnly.has(a.id))workers.push({kind:'workers',lead:a,members:kids});
+    if(a.parent||grouped.has(a.id))workers.push({kind:'workers',lead:a,members:kids});
     else families.push({kind:'squad',lead:a,members:[a,...kids]})
    }
-   if(a.parent||a.team||kids.length||a.lead)continue;
+   if(a.parent||grouped.has(a.id)||kids.length)continue;
    (contacts(a).length?linked:solo).push(a)
  }
  const groups=[];
@@ -319,12 +328,12 @@ function rowsFor(width,people=agents){
 }
 function regionTitle(p){
  const n=p.members.length;
- if(p.kind==='team')return [crest(p.lead.id),teamLabel(p.lead)+' team',n===1?'Lead only':n+' members'];
+ if(p.kind==='team')return [crest(p.lead.id),teamLabel(p.lead)+' team',n+' members'];
  if(p.kind==='squad'||p.kind==='workers'){
   const m=n-(p.kind==='squad'?1:0);
-  return [shield('workshop'),p.lead.name+' · Parent',m+' subagent'+(m===1?'':'s')];
+  return [shield('workshop'),primaryName(p.lead)+' · Parent',m+' subagent'+(m===1?'':'s')];
  }
- if(p.kind==='solo')return [shield('watch'),n===1?'Solo · '+p.members[0].name:'Solo agents',n===1?'1 agent':n+' agents'];
+ if(p.kind==='solo')return [shield('watch'),n===1?'Solo · '+primaryName(p.members[0]):'Solo agents',n===1?'1 agent':n+' agents'];
  return [icon('activity'),'Independent agents',n+' linked'];
 }
 function terrainFrame(p,h){
@@ -391,9 +400,9 @@ function layout(){
       const high=separate?Math.min(28,lineH*.10)*(1+Math.cos((j+1)*2.72))/2:isLeader&&count>1?Math.min(lineH*.13,count===2?19:30):0;
       const gapTop=a.state==='waiting'?1.22:1;
       const verticalScale=Math.min(unit,cell/144);
-      const footRoom=Math.max(64,60*verticalScale+11)+(a.sessionName?16:0);
+      const footRoom=Math.max(64,60*verticalScale+11)+(a.sessionName?23:0);
       const textSpace=48+Math.max(1,verticalScale)*24;
-      const captionHeight=showAssignments||a.state==='idle'&&a.summary==='Available'&&a.purpose?textSpace:a.state==='idle'&&a.summary==='Available'?31:53;
+      const captionHeight=(showAssignments||a.state==='idle'&&a.summary==='Available'&&a.purpose?textSpace:a.state==='idle'&&a.summary==='Available'?31:53)+(concurrentInput(a)?20:0);
       // Agent art and readable text scale separately. Spread spare space
       // around the entire figure, including its caption and its nameplate.
       const goal=(isLeader?91:a.parent?67:separate?78:75)*verticalScale;
@@ -401,7 +410,7 @@ function layout(){
       const spare=Math.max(0,lineH-footRoom-captionHeight-size*gapTop);
       const inset=Math.min(spare*.82,spare*.36+high);
       const cy=y+lineH-footRoom-inset;
-      const pos=coords[a.id]={x:cx,y:cy,size,tint,hue,i:order++,cell,kind,unit:verticalScale,base:id};
+      const pos=coords[a.id]={x:cx,y:cy,size,tint,hue,i:order++,cell,kind,unit:verticalScale,base:id,left:x,right:x+w};
       if(separate){
         const rx=Math.min(step*.38,size*.82),ry=Math.min(rx*.86,size*.74);
         ground+='<svg data-halo="'+id+'" class="solo-halo '+kind+'" style="left:'+(cx-rx-7)+'px;top:'+(cy-size*.38-ry-7)+'px;'+style+'" width="'+(rx*2+14)+'" height="'+(ry*2+14)+'"><ellipse class="region alone" cx="50%" cy="50%" rx="'+rx+'" ry="'+ry+'"/><ellipse class="region orbit" cx="50%" cy="50%" rx="'+(rx+5)+'" ry="'+(ry+5)+'"/></svg>';
@@ -417,6 +426,12 @@ function layout(){
  if(focus&&!allPacks.some(p=>p.base===focus)){focus='';requestAnimationFrame(refresh)}
  $('#zones').innerHTML=ground;
  drawActors(people);
+ for(const el of $$('#land .session-tag bdi')){
+   if(el.scrollWidth>el.clientWidth){
+     const size=parseFloat(getComputedStyle(el).fontSize)*el.clientWidth/(el.scrollWidth+1);
+     el.style.fontSize=Math.max(14,size)+'px';
+   }
+ }
  for(const el of $$('#land .identity .name')){
    if(el.scrollWidth>el.clientWidth){
     const fit=el.clientWidth/(el.scrollWidth+1);
@@ -431,7 +446,7 @@ function layout(){
      el.style.gap='1px';
    }
  }
- routes();renderKeys(allPacks);
+ layLeashes();routes();renderKeys(allPacks);
  $$('[data-focus]').forEach(n=>n.classList.toggle('active',n.dataset.focus===focus));
  $$('.base-camp').forEach(n=>n.classList.toggle('muted',!!focus&&focus!==n.dataset.base));
  $$('.solo-halo').forEach(n=>n.classList.toggle('muted',!!focus&&n.dataset.halo!==focus));
@@ -456,6 +471,72 @@ function curve(a,b){
  const lift=Math.min(pathLen*.34,160),mx=(start.x+end.x)/2;
  return 'M'+start.x+' '+(start.y-8)+' Q'+(mx+(Math.abs(end.x-start.x)<80?lift:0))+' '+((start.y+end.y)*.5-lift)+' '+end.x+' '+(end.y-8)
 }
+// Leashes belong to the parent relationship. Only real message routes go
+// in #roads, receive couriers or open a conversation when clicked.
+const leashes=new Map();
+let leashFrame=0;
+function layLeashes(){
+ const links=[];
+ for(const kid of agents){
+  const master=kid.parent&&byId(kid.parent);
+  if(!master||hasCommand(master)||!coords[master.id]||!coords[kid.id])continue;
+  const p=coords[master.id],q=coords[kid.id],id='chain-'+kid.id;
+  const dim=!matches(master)&&!matches(kid);
+  const prev=leashes.get(kid.id);
+  const start=prev?.owner===master.id?prev.start:undefined;
+  links.push({kid:kid.id,owner:master.id,p,q,start,dim,id});
+ }
+ const svg=$('#leashes');
+ svg.innerHTML=links.map(({owner,kid,id,dim})=>
+  '<g data-owner="'+owner+'" data-worker="'+kid+'" class="leash'+(dim?' muted':'')+'">'+
+  '<path id="'+id+'" class="chain-base"/><use href="#'+id+'" class="chain-links"/>'+
+  '<use href="#'+id+'" class="chain-gaps"/><use href="#'+id+'" class="chain-glints"/>'+
+  '<use href="#'+id+'" class="chain-pins"/>'+
+  '<circle class="swivel" r="6"/><circle class="swivel" r="5"/></g>'
+ ).join('');
+ leashes.clear();
+ links.forEach((l,i)=>{
+  const g=svg.children[i];
+  g.classList.toggle('highlight',highlight===l.owner||highlight===l.kid);
+  l.path=g.firstElementChild;
+  l.ends=g.querySelectorAll('circle');
+  leashes.set(l.kid,l);
+ });
+ paintLeashes(performance.now(),true)
+}
+function paintLeashes(t,force=false){
+ if(!leashes.size||(!force&&(t-leashFrame<40||view!=='map'||document.hidden)))return;
+ leashFrame=t;
+ for(const l of leashes.values()){
+  const {p,q}=l,dx=q.x-p.x,dy=q.y-p.y;
+  const sideBySide=Math.abs(dy)<90;
+  // On stacked layouts bow around the nameplate instead of hiding the
+  // chain behind it. Tie the two ends at the edges of the characters.
+  const stacked=Math.abs(dx)<80;
+  const dir=stacked?(p.x<(p.left+p.right)/2?-1:1):Math.sign(dx);
+  const age=t-l.start;
+  const pull=quiet||!Number.isFinite(age)?0:Math.max(0,1-Math.abs(age-910)/290);
+  const swing=quiet?0:Math.sin(t*.003+q.i*1.7)*2.4;
+  const sx=p.x+dir*p.size*.43,sy=p.y-p.size*.39-pull*5;
+  const ex=q.x+(stacked?dir:-dir)*q.size*.43,ey=q.y-q.size*.37+swing*.48-pull*3;
+  let d='M'+sx+' '+sy;
+  if(sideBySide){
+   const sag=(Math.min(54,Math.abs(ex-sx)*.16)+swing)*(1-.95*pull);
+   d+=' Q'+((sx+ex)/2)+' '+((sy+ey)/2+sag*2)+' '+ex+' '+ey;
+  }else{
+   // Both cubic handles contribute up to 3/4 of their offset at midspan.
+   const room=dir<0?Math.min(sx,ex)-p.left:p.right-Math.max(sx,ex);
+   const bow=Math.min(p.cell*.63,88,Math.max(0,(room-22)/.75));
+   const bend=stacked?dir*(bow+swing)*(1-.3*pull):0;
+   const x=stacked?0:(ex-sx)*(.72-.34*pull);
+   const drop=dy*(.12+.19*pull);
+   d+=' C'+(sx+bend+x)+' '+(sy+drop+swing)+' '+(ex+bend-x)+' '+(ey-drop+swing)+' '+ex+' '+ey;
+  }
+  l.path.setAttribute('d',d);
+  l.ends[0].setAttribute('cx',sx);l.ends[0].setAttribute('cy',sy);
+  l.ends[1].setAttribute('cx',ex);l.ends[1].setAttribute('cy',ey);
+ }
+}
 function routes(){
  $('#roads').innerHTML=data.links.filter(([a,b])=>coords[a]&&coords[b]).map(([a,b])=>{
   let p=curve(a,b);
@@ -463,7 +544,7 @@ function routes(){
   const rel=first.parent===b||second.parent===a?'delegated':(first.team&&first.team===second.team?'peer':'cross');
   const muted=!matches(first)||!matches(second);
   const tint=coords[a].tint;
-  return '<g class="'+rel+(muted?' muted':'')+'" style="--peer:'+tint+'" data-pair="'+a+' '+b+'"><path class="shadowline" d="'+p+'"/><path class="cord" d="'+p+'"/>'+(rel==='peer'?'<path class="team-stitch" d="'+p+'"/>':'')+'<path class="hit" d="'+p+'"><title>'+esc(byId(a).name+' ↔ '+byId(b).name)+'</title></path></g>'
+  return '<g class="'+rel+(muted?' muted':'')+'" style="--peer:'+tint+'" data-pair="'+a+' '+b+'"><path class="shadowline" d="'+p+'"/><path class="cord" d="'+p+'"/>'+(rel==='peer'?'<path class="team-stitch" d="'+p+'"/>':'')+'<path class="hit" d="'+p+'"><title>'+esc(primaryName(byId(a))+' ↔ '+primaryName(byId(b)))+'</title></path></g>'
  }).join('')
 }
 function courier(e){
@@ -525,19 +606,27 @@ async function copySession(button){
  button.timer=setTimeout(()=>{label.textContent='Copy';button.classList.remove('copied')},2000);
 }
 
+function openQuestions(a){
+ if(!a.questions?.length)return '';
+ const heading=a.parent?'Questions for parent':'Needs your input';
+ return '<section class="pending-questions"><strong>'+heading+'</strong>'+
+   a.questions.map(q=>'<p><bdi dir="auto">'+esc(q.title)+'</bdi> '+stamp(q.at)+'</p>').join('')+'</section>'
+}
 function summary(a){
- return '<div class="above">'+avatar(a.id)+'<div><h2>'+esc(a.name)+caption(a)+'</h2>'+sessionTag(a)+'<small>'+esc(a.role)+' · '+esc(family(a))+'</small>'+projectChip(a)+'</div></div>'+sessionControl(a)+purpose(a)+'<div class="statebar" data-state="'+a.state+'"><strong>'+stateNames[a.state]+'</strong> · '+esc(a.summary)+'<div>'+esc(a.reason)+'</div></div><p class="sub">'+esc([a.provider,fmt(a.model),a.effort].filter(Boolean).join(' · '))+'</p>'
+ const alias=esc(a.name)+caption(a);
+ const heading=a.sessionName?'<h2>'+sessionTag(a)+'</h2><div class="alias">'+alias+'</div>':'<h2>'+alias+'</h2>';
+ return '<div class="above">'+avatar(a.id)+'<div>'+heading+'<small>'+esc(a.role)+' · '+esc(family(a))+'</small>'+projectChip(a)+'</div></div>'+openQuestions(a)+sessionControl(a)+purpose(a)+'<div class="statebar" data-state="'+a.state+'"><strong>'+stateNames[a.state]+'</strong> · '+esc(a.summary)+'<div>'+esc(a.reason)+'</div></div><p class="sub">'+esc([a.provider,fmt(a.model),a.effort].filter(Boolean).join(' · '))+'</p>'
 }
 function subagentRoster(a){
  const current=children(a),recent=a.recentSubagents||[];
  if(!current.length&&!recent.length)return '';
- const names=current.map(k=>'<span data-state="'+k.state+'"><i class="status-dot"></i>'+esc(k.name)+' <small>'+stateNames[k.state]+'</small></span>');
+ const names=current.map(k=>'<span data-state="'+k.state+'"><i class="status-dot"></i>'+esc(fullName(k))+' <small>'+stateNames[k.state]+'</small></span>');
  const ended=recent.map(r=>'<div class="ended-run"><span><b>'+esc(r.name||'Subagent')+'</b>'+ (r.brief?' · '+esc(r.brief):'')+'</span>'+stamp(r.endedAt)+'</div>');
  return '<section class="subagents"><h3>Subagents · '+current.length+' live</h3><div class="live-workers">'+names.join('')+'</div>'+
    (recent.length?'<h3>Ended in the last 30 min · '+recent.length+'</h3>'+ended.join(''):'')+'</section>';
 }
 function message(e){
- return '<article>'+projectChip(byId(e.sender))+'<div class="dispatchline"><b>'+esc(byId(e.sender)?.name||'Agent')+'</b>'+sessionTag(byId(e.sender))+' → '+esc(target(e))+stamp(e.at)+'</div>'+esc(e.text)+'</article>'
+ return '<article>'+projectChip(byId(e.sender))+'<div class="dispatchline">'+sessionTag(byId(e.sender))+'<b>'+esc(byId(e.sender)?.name||'Agent')+'</b> → '+esc(target(e))+stamp(e.at)+'</div>'+esc(e.text)+'</article>'
 }
 function lastTwo(a){return '<h3>Latest two messages</h3>'+(a.sent.map(message).join('')||'<p class="sub">No outgoing messages recorded.</p>')}
 function unpeek(){
@@ -552,10 +641,13 @@ function preview(node){
   if(!a)return;
   highlight=a.id;peek.hidden=false;peek.scrollTop=0;
   peek.innerHTML=summary(a)+subagentRoster(a)+lastTwo(a);
-  const rect=node.getBoundingClientRect();
+  const rect=node.getBoundingClientRect(),bounds=stage.getBoundingClientRect();
+  // A long prompt must leave the toolbar and filters reachable.
+  peek.style.maxHeight=Math.max(90,bounds.height-16)+'px';
   const x=rect.right+10+peek.offsetWidth<innerWidth?rect.right+8:rect.left-8-peek.offsetWidth;
   peek.style.left=Math.max(8,Math.min(innerWidth-peek.offsetWidth-8,x))+'px';
-  peek.style.top=Math.max(8,Math.min(innerHeight-peek.offsetHeight-8,rect.top-85))+'px';
+  peek.style.top=Math.max(bounds.top+8,Math.min(bounds.bottom-peek.offsetHeight-8,rect.top-85))+'px';
+  $$('.leash').forEach(n=>n.classList.toggle('highlight',n.dataset.owner===a.id||n.dataset.worker===a.id));
   $$('[data-pair]').forEach(n=>n.classList.toggle('highlight',n.dataset.pair.includes(a.id)))
  },215);
 }
@@ -579,7 +671,7 @@ function personDetail(id,update=false){
  [['Project',a.projectName||data.project],['Assignment updated',a.describedAt?elapsed(a.describedAt):'Pending'],['Worktree',a.folder],['Branch',a.branch||'—'],['Agent',a.provider],['Model',fmt(a.model)],['Effort',a.effort||'Not reported'],['Terminal',a.pane||'—'],['Role source',a.roleSource],['Role reviewed',a.roleAt?elapsed(a.roleAt)+(a.roleTrigger==='compaction'?' · Compaction':' · Startup'):'—'],['Status source',a.statePending?'Review pending':a.stateSource||'Observed'],['Last activity',elapsed(a.updated)]].map(([x,y])=>'<dt>'+x+'</dt><dd>'+esc(y)+'</dd>').join('')+'</dl>'+
  '<p class="sub role-evidence"><b>'+esc(a.role)+'</b> · '+esc(a.roleEvidence||'')+(a.rolePending&&a.roleAt?' <span class="gold">Reassessment queued.</span>':'')+'</p>'+
  '<h3>Character</h3><select id="assign" aria-label="Choose character"><option value="">Automatic · '+esc(cast[a.characterId].name)+'</option>'+library.map(c=>'<option value="'+c.id+'" '+(c.id===a.characterOverride?'selected':'')+'>'+c.name+' · '+c.role+'</option>').join('')+'</select><div class="sub">Character overrides apply to this browser only.</div>'+
- (contacts(a).length?'<h3>Exchanged messages with</h3><div class="toolrow">'+contacts(a).map(b=>'<button class="action" data-channel="'+a.id+' '+b.id+'">'+esc(b.name)+'</button>').join('')+'</div>':'')+
+ (contacts(a).length?'<h3>Exchanged messages with</h3><div class="toolrow">'+contacts(a).map(b=>'<button class="action" data-channel="'+a.id+' '+b.id+'">'+esc(fullName(b))+'</button>').join('')+'</div>':'')+
  lastTwo(a)+'<p class="sub">Use the original session for replies and approvals.</p>';
  panel.scrollTop=scroll;
  $('#assign').onchange=e=>{a.characterOverride=e.target.value;localStorage.setItem('hq-skin-'+id,a.characterOverride);layout();dispatch();personDetail(id,true)};
@@ -587,12 +679,12 @@ function personDetail(id,update=false){
  $('#locate').onclick=()=>{dialog.close();focus='';stateFilter='all';$('#filter').value='';view='map';document.body.classList.remove('mobile-rail');refresh();requestAnimationFrame(()=>{const el=$('.node.'+id);if(el){el.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});el.classList.add('lit');setTimeout(()=>el.classList.remove('lit'),3500)}})}
 }
 async function historyFor(id='',peer=''){
- open(peer?byId(id).name+' ↔ '+byId(peer).name:'Message history','history');
+ open(peer?primaryName(byId(id))+' ↔ '+primaryName(byId(peer)):'Message history','history');
  panel.innerHTML='<p class="sub">Reading recent messages…</p>';
  try{
  const msgs=await fetch('/api/history'+(currentProject?'?project='+currentProject:''),{cache:'no-store'}).then(r=>r.json());
  if(detail!=='history')return;
- panel.innerHTML='<p class="sub">Recent outgoing messages from current sessions. Newest first.</p><select id="assign" aria-label="Show messages for"><option value="">All agents</option>'+agents.map(a=>'<option value="'+a.id+'" '+(a.id===id?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select><div id="past"></div>';
+ panel.innerHTML='<p class="sub">Recent outgoing messages from current sessions. Newest first.</p><select id="assign" aria-label="Show messages for"><option value="">All agents</option>'+agents.map(a=>'<option value="'+a.id+'" '+(a.id===id?'selected':'')+'>'+esc(fullName(a))+'</option>').join('')+'</select><div id="past"></div>';
  function list(){let who=$('#assign').value;$('#past').innerHTML=msgs.filter(e=>(!who||[e.sender,e.to].includes(who))&&(!peer||[e.sender,e.to].includes(peer))).map(message).join('')||'<div class="emptybox">No recent messages for this connection</div>'}
  $('#assign').onchange=()=>{peer='';$('#panel-heading').textContent='Message history';list()};list()
  }catch{panel.textContent='The history stream is offline.'}
@@ -757,10 +849,14 @@ function startDrill(id,ids,eligible){
  };
  const cancel=()=>{
   cancelAnimationFrame(frame);group.remove();clear(boss,'drilling');
+  for(const s of shots){const l=leashes.get(s.target);if(l)l.start=undefined}
   shots.forEach(s=>clear(s.node,'struck'));drills.delete(id);
  };
- drills.set(id,cancel);
  const start=performance.now();
+ for(const shot of shots){
+  const leash=leashes.get(shot.target);if(leash)leash.start=start+shot.delay;
+ }
+ drills.set(id,cancel);
  function run(t){
   const ms=t-start,p=coords[id],lead=$('.node.'+id);
   if(!lead||!p||hasCommand(byId(id))||view!=='map'||quiet||dialog.open||document.hidden||ms>1900+step*(ids.length-1)){cancel();return}
@@ -812,7 +908,7 @@ function refresh(){
 }
 function motion(){
  document.body.classList.toggle('quiet',quiet);
- if(quiet)endDrills();
+ if(quiet){endDrills();paintLeashes(performance.now(),true)}
  if(quiet&&flying){flying.remove();flying=null}
  $('#motion').innerHTML=icon(quiet?'play':'pause');
  $('#motion').title=quiet?'Resume animation':'Pause animation';
@@ -895,7 +991,8 @@ function incoming(payload,changed=false){
   refresh();
   for(const a of agents){
    const before=previous.get(a.id);
-   if(!first&&!before){react(a.id,'join');toast(a.name+' joined · '+a.role)}
+   if(!first&&!before){react(a.id,'join');toast(primaryName(a)+' joined · '+a.role)}
+   else if(before&&concurrentInput(a)&&!needsInput(before))react(a.id,'panic',1300)
    else if(before&&before.state!==a.state)react(a.id,triggerFor(a,'resume'))
   }
   fresh.slice(0,4).forEach((e,i)=>setTimeout(()=>courier(e),i*400));
@@ -927,5 +1024,5 @@ setInterval(()=>{
  if(tick%7===3)drill(false);
  if(tick%7===6)rally(false)
 },1000);
-function frame(t){if(!quiet&&boardW>1)animateWorld(t);requestAnimationFrame(frame)}
+function frame(t){if(!quiet&&boardW>1){animateWorld(t);paintLeashes(t)}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

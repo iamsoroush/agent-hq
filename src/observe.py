@@ -119,6 +119,7 @@ class Transcript:
         self.at=0
         self.sends={}
         self.ids={}
+        self.pending_inputs={}
         self.called={}
         self.count=0
         self.failure=False
@@ -157,6 +158,46 @@ class Transcript:
         self.compaction=epoch
         self.boundaries.append(epoch)
 
+    def ask_async(self,tid,args,t):
+        # The tool result acknowledges delivery, not the human's answer.
+        # Each item in a batch has an independently addressable reply.
+        if not isinstance(tid,str) or not tid:return
+        for i,q in enumerate(args.get('questions') or []):
+            if not isinstance(q,dict):continue
+            title=q.get('title') or q.get('question')
+            if not isinstance(title,str) or not title.strip():continue
+            self.pending_inputs[tid,i]=dict(title=safe(title,4000),at=t)
+
+    def answer_async(self,text):
+        match=re.fullmatch(r'<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>',text.strip(),re.S)
+        if not match:return False
+        try:answers=json.loads(match[1])
+        except (ValueError,RecursionError):return True
+        for reply in (answers if isinstance(answers,list) else [answers]):
+            if not isinstance(reply,dict) or 'answer' not in reply:continue
+            raw=reply.get('questionItemId')
+            if raw is not None:
+                try:item=json.loads(raw) if isinstance(raw,str) else raw
+                except (ValueError,RecursionError):continue
+                if (isinstance(item,list) and len(item)==3 and item[0]=='request_user_input_async'
+                        and isinstance(item[1],str) and type(item[2]) is int):
+                    self.pending_inputs.pop((item[1],item[2]),None)
+            elif isinstance(reply.get('question'),str):
+                # Older clients sometimes omit the ID. Don't guess between
+                # identical prompts, and never retain or forward answer text.
+                title=safe(reply['question'],4000)
+                keys=[k for k,q in self.pending_inputs.items() if q['title']==title]
+                if len(keys)==1:self.pending_inputs.pop(keys[0])
+        return True
+
+    def async_output(self,tid,output,success):
+        if not any(k[0]==tid for k in self.pending_inputs):return
+        try:result=json.loads(output) if isinstance(output,str) else output
+        except (ValueError,RecursionError):result=None
+        rejected=isinstance(result,dict) and (result.get('accepted') is False or result.get('error') or result.get('cancelled'))
+        if not success or rejected:
+            self.pending_inputs={k:q for k,q in self.pending_inputs.items() if k[0]!=tid}
+
     def codex_prompt(self,payload,t,opening=False):
         if payload.get('type')=='user_message':
             parts=[payload.get('message','')]
@@ -164,6 +205,7 @@ class Transcript:
             parts=[p.get('text','') for p in payload.get('content',[]) if p.get('type')=='input_text']
         else:return
         for text in parts:
+            if not opening and self.pending_inputs and isinstance(text,str) and self.answer_async(text):continue
             if not isinstance(text,str) or text.lstrip().startswith(('# AGENTS.md instructions','<','You are a coding agent.')):continue
             if self.inspect_prompt({},text,t,opening) and not opening:self.begin(t)
 
@@ -267,7 +309,10 @@ class Transcript:
                 if name in ('Write','Edit','MultiEdit') or re.search(r'(?:\*\*\* (?:Add|Update) File:|>>?|tee(?: +[-]a)?)\s*[\x22\x27]?$',left):
                     self.delivery[tid]=(dest[1],dest[2])
 
-        if name in ('AskUserQuestion','request_user_input','request_user_input_async','ExitPlanMode'):
+        if name.rsplit('.',1)[-1]=='request_user_input_async':
+            self.ask_async(tid,args,t)
+            self.tool='Asking for input'
+        if name in ('AskUserQuestion','request_user_input','ExitPlanMode'):
             q=args.get('questions') or [{}]
             self.question=short(q[0].get('question') or q[0].get('title') or args.get('message') or 'Review the plan',350)
             self.ids[tid]='ask'
@@ -329,15 +374,20 @@ class Transcript:
             self.model=a.get('model') or self.model
             self.effort=a.get('effort') or self.effort
         elif typ=='event_msg':
-            if k in ('task_started','turn_started','user_message'):
+            if k in ('task_started','turn_started'):
+                self.pending_inputs.clear()
                 self.begin(t)
-                if k=='user_message':
-                    self.codex_prompt(a,t)
+            elif k=='user_message':
+                self.codex_prompt(a,t)
+            elif k=='request_user_input_async':
+                self.ask_async(a.get('call_id'),a,t)
             elif k in ('task_complete','turn_complete','turn_aborted','task_aborted'):
                 self.at=t;self.turn='idle';self.question=''
                 if k=='task_complete':self.note(t,a.get('last_agent_message'))
                 if k in ('task_complete','turn_complete'):self.finish(t)
-                else:self.final_id=''
+                else:
+                    self.final_id=''
+                    self.pending_inputs.clear()
             elif k in ('request_user_input','exec_approval_request','apply_patch_approval_request'):
                 self.question=short((a.get('questions') or [{}])[0].get('question') or 'Action needs approval',350)
             elif k in ('collab_agent_interaction_end','collab_agent_spawn_end'):
@@ -361,14 +411,15 @@ class Transcript:
                 self.use(t,a.get('call_id'),a.get('name',''),args if isinstance(args,dict) else {})
             elif k in ('function_call_output','custom_tool_call_output'):
                 success=not re.search(r'(?i)(?:process exited with code |exit code: )[1-9]',str(a.get('output',''))[:600])
-                self.result(t,a.get('call_id'),success and not str(a.get('output','')).lower().startswith(('error','tool error','failed')))
+                success=success and not a.get('is_error') and not str(a.get('output','')).lower().startswith(('error','tool error','failed'))
+                self.async_output(a.get('call_id'),a.get('output'),success)
+                self.result(t,a.get('call_id'),success)
 
 class Discovery:
     def __init__(self,project,request_inboxes=False):
         self.request_inboxes=request_inboxes
         self.project=project.resolve()
         self.roots=[self.project]
-        self.established=set()
         self.readers={}
         self.lastscan=0
         self.branches={}
@@ -498,17 +549,9 @@ class Discovery:
         for f,(lead,d) in team_files.items():
             watches.add(f.parent)
             owner=found[lead]
-            owner['team_ref']=d.get('name')
-            # Claude creates a placeholder lead in every session. Only retain a
-            # lead-only base if this is an explicitly named lead, or we saw a team.
+            # Claude keeps a lead placeholder even when working alone.
+            # A workspace exists only while a distinct peer is on the roster.
             title=cleanlabel(d.get('name'))
-            owner['team_name']='' if title.startswith('session-') else title
-            # The named workspace can outlive the last teammate. This is only
-            # a roster hint. It does not assign a job or a character.
-            named_lead=not owner.get('alias') and re.search(r'(?i)(?:^|[-_ ])(?:team[-_ ]?)?lead$',owner.get('label',''))
-            if named_lead:self.established.add(lead)
-            if lead in self.established:
-                owner.update(team=lead,lead=True)
             for member in d.get('members',[]):
                 label=member.get('name','')
                 if not label or label=='team-lead':continue
@@ -528,11 +571,10 @@ class Discovery:
                             v=getjson(meta)
                             if v.get('name',v.get('agentName'))==label:tr=meta.with_suffix('').with_suffix('.jsonl');break
                 if sid==lead:continue
-                self.established.add(lead)
-                owner.update(team=lead,lead=True)
+                owner.update(team=lead,lead=True,team_ref=d.get('name'),
+                             team_name='' if title.startswith('session-') else title)
                 found[sid]=dict(provider='Claude Code',cwd=cwd,file=tr,label=cleanlabel(label),team=lead,team_ref=d.get('name'),role=role,effort=eff,
                     started=timestamp(member.get('joinedAt')),status='idle' if member.get('isActive')==False else '')
-        self.established.intersection_update(lead for lead,_ in team_files.values())
         now=time.time()
         assigned_logs={v.get('file') for v in found.values()}
         for sid,a in list(found.items()):

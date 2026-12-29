@@ -36,8 +36,18 @@ def test():
   q.wait_for_selector('#health.online')
   v=q.evaluate
   v(fixture)
+  assert v("leashes.size===5 && $$('#leashes .leash').length===5")
+  v("window.realLinks=data.links;data.links=[];layout()")
+  assert v("leashes.size===5 && !$('#roads [data-pair],#packet .parcel')")
+  v("byId('w4').parent='w0';layout()")
+  assert v("leashes.get('w4').owner==='w0' && !$('.leash[data-owner=w3][data-worker=w4]')")
+  v("byId('w4').parent=null;layout()")
+  assert v("leashes.size===4 && !$('.leash[data-worker=w4]')")
+  v("byId('w4').parent='w3';data.links=realLinks;layout()")
+  assert v("leashes.size===5 && $$('#roads [data-pair]').length===5")
+  print('Leashes follow reassignment independently of message history.')
   v("""() => {
-    window.hits=new Set();window.leads=new Set();
+    endDrills();window.hits=new Set();window.leads=new Set();
     new MutationObserver(()=>{for(const el of $$('.node.struck'))hits.add(el.dataset.person);
       for(const el of $$('.node.drilling'))leads.add(el.dataset.person)
     }).observe($('#units'),{attributes:true,attributeFilter:['class'],subtree:true});
@@ -46,7 +56,7 @@ def test():
   q.wait_for_selector('.w3.drilling .tin-whistle',state='attached')
   assert v("$$('#lash [data-target]').length===3 && !$('.w0.drilling')")
   v("window.ongoing=$('#lash g');byId('w4').summary='Running checks';layout()")
-  assert v("ongoing.isConnected && !$('#packet .parcel')")
+  assert v("ongoing.isConnected && !$('#packet .parcel') && Number.isFinite(leashes.get('w4').start)")
   q.wait_for_selector('.w6.struck',state='attached')
   assert v("[...hits].sort().join()==='w4,w5,w6' && [...leads].join()==='w3'")
   q.wait_for_selector('#lash g',state='detached')
@@ -58,8 +68,12 @@ def test():
   q.wait_for_selector('#lash [data-target=w5]',state='detached')
   v("quiet=true;motion()")
   assert v("!$('#lash g,.node.drilling,.node.struck') && drills.size===0")
+  v("window.stationary=$('#leashes').innerHTML")
+  q.wait_for_timeout(110)
+  assert v("$('#leashes').innerHTML===stationary")
   v("quiet=false;motion();focusBase('squad-w3')")
   q.click('#drill')
+  q.wait_for_selector('.w3.drilling',state='attached')
   assert v("!$('.w0.drilling') && !$('#lash [data-target=w5]') && !!$('.w3.drilling')")
   v("endDrills();quiet=true;motion()")
   q.locator('.node.w3 .overhead').hover()
@@ -68,6 +82,8 @@ def test():
   assert 'Nika' in q.locator('#peek .ended-run').inner_text()
   q.set_viewport_size({'width':390,'height':844})
   q.wait_for_selector('#drill')
+  v("layout()")
+  assert v("$$('.chain-base').every(path=>{const b=path.getBBox();return b.width>0&&b.x>=10&&b.x+b.width<=boardW-10})")
   assert v("document.body.scrollWidth<=innerWidth && !!$('#motion').offsetWidth")
   q.set_viewport_size({'width':1440,'height':850})
   v('''() => {
@@ -78,6 +94,7 @@ def test():
     refresh();drill(false);rally(false);
   }''')
   q.wait_for_selector('.w0.commanding .command-flag')
+  assert v("leashes.size===3 && !$('.leash[data-owner=w0]') && !leashes.has('w1') && !leashes.has('w2')")
   q.wait_for_selector('.w1.saluting .salute-mark')
   assert v("!$('#lash [data-parent=w0]') && !!$('.w3.drilling') && !$('.w0.drilling')")
   v("layout()")

@@ -191,6 +191,7 @@ class Service:
         rows=[]
         for a in [x for x in self.roster() if not scope or x['projectId']==scope][:60]:
             rows.append(dict(project=a['projectName'],assignment=a['purpose'],id=a['id'],name=a['name'],label=a['label'],role=a['role'],state=a['state'],reason=a['reason'],activity=a['summary'],parent=a['parent'],team=a['team'],
+               needsInput=a['needsInput'],questions=[safe(q['title'],360) for q in a['questions'][:4]],
                messages=[{'to':e['to'] or e['dest'],'text':safe(e['text'],460)} for e in a['sent']]))
         try:
             result=await self.monitor.ask(dict(operation='ask',question=question,records=rows))

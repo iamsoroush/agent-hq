@@ -53,6 +53,7 @@ body.hq{display:flex;flex-direction:column;--bar:66px;--rail:clamp(315px,25vw,40
 #land .node .label .name{min-width:0}
 #land .node .label .affiliation{display:flex;gap:3px}
 #land .node .label .affiliation:empty{display:none}
+.worker-ref{overflow:hidden;text-overflow:ellipsis}
 [data-state=error]{--state:#ff8976}
 [data-state=blocked]{--state:#ffb897}
 [data-state=idle]{--state:#c7a6ff}
@@ -72,6 +73,18 @@ body.hq{display:flex;flex-direction:column;--bar:66px;--rail:clamp(315px,25vw,40
 #roads .cord{fill:none;stroke:#ffe59a;stroke-width:1.8;filter:drop-shadow(0 1px 2px #100b08);opacity:.65}
 #roads .hit{stroke:transparent;stroke-width:15;pointer-events:stroke;fill:none;cursor:pointer}
 #roads g:hover .cord,#roads g.highlight .cord{opacity:1;stroke:#fff6c1;stroke-width:3}
+/* A brass chain and a swivel at either end, independent of message paths. */
+#leashes{position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:hidden;pointer-events:none;fill:none;stroke-linecap:round}
+.leash .chain-base{stroke:#251b15;stroke-width:7;stroke-dasharray:5 8}
+.leash .chain-links{stroke:#ffce77;stroke-width:5;stroke-dasharray:5 8}
+.leash .chain-gaps{stroke:#3c271b;stroke-width:2.2;stroke-dasharray:5 8}
+.leash .chain-glints{stroke:#372314;stroke-width:4;stroke-dasharray:5 8;stroke-dashoffset:6.5}
+.leash .chain-pins{stroke:#fff2b7;stroke-width:1.8;stroke-dasharray:5 8;stroke-dashoffset:6.5}
+.leash .swivel{fill:#402820;stroke:#ffe4a1;stroke-width:2.5;filter:drop-shadow(0 1px 1px #05070d)}
+.leash.muted{opacity:.16}
+.leash.highlight .chain-links{stroke:#ffdd89}
+.leash.highlight .chain-pins{stroke:white}
+#roads .delegated:not(.highlight):not(:hover) .cord{stroke-width:1.8;opacity:.8}
 .parcel{position:absolute;font-size:25px;line-height:1.1;filter:drop-shadow(0px 1px 5px #452e00);color:#ffeb96;text-shadow:1px 1px #2e1a0a}
 footer{border-top:1px solid #354643;border-bottom:0}
 #zoom{font:12px Mono;width:42px}#totals{flex:1;text-align:center;color:#adbcbb;font-size:12px}
@@ -358,16 +371,27 @@ body.overview #viewport .project-title{z-index:3}
 #land .node.compact-unit .label .model .svc{width:9px;height:10px}
 #land .node.compact-unit .art .overhead .current-work{font-size:10.5px}
 
-.session-tag{display:flex;align-items:center;gap:4px;color:#ffda92;max-width:100%;font-size:12.5px;line-height:1.25;font-weight:600;min-width:0}
-.session-tag .icon{width:1em;height:1em;stroke-width:1.8;flex-shrink:0}
-#land .label .session-tag{font-size:clamp(10.3px,calc(var(--unit)*11.1),12.5px);max-width:100%;height:14px;line-height:14px;align-self:center}
-#land .label .session-tag bdi{max-width:calc(var(--cell) - 34px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dispatchbody .session-tag,#panel .session-tag,#peek .session-tag{margin:4px 0 0;font-size:12px;overflow-wrap:anywhere;white-space:normal}
-#panel .above .session-tag,#peek .above .session-tag{font-size:14px}
-#panel .session-tag bdi,#peek .session-tag bdi{color:inherit}
-#panel .dispatchline .session-tag{margin:0;font-size:11.5px}
-#panel .above>div,#peek .above>div{min-width:0}
-#land .node .label .session-tag .icon{color:inherit}
+/* The name the owner assigned is the primary identifier everywhere. */
+.session-tag{display:inline-flex;align-items:center;gap:5px;color:#ffe19a;max-width:100%;font-size:15px;line-height:1.22;font-weight:750;min-width:0;letter-spacing:-.018em}
+.session-tag .icon{width:.86em;height:.86em;stroke-width:2.1;flex:none;color:inherit}
+.session-tag bdi{min-width:0;color:inherit;overflow-wrap:anywhere;white-space:normal}
+#land .node.named .label{min-width:min(119px,var(--cell));max-width:var(--cell);padding:0 5px 4px;gap:1px}
+#land .node.named .session-tag{
+ align-self:stretch;max-width:none;justify-content:center;gap:4px;
+ margin:0 -5px 2px;padding:2px 6px 3px;border-radius:5px 5px 0 0;
+ background:linear-gradient(#fff0be,#ffda89);color:#241905;text-shadow:none;
+ font-size:clamp(15px,calc(16.5 * var(--unit)),17px);line-height:1.14;
+}
+#land .node.named .session-tag bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#land .node.named .label .identity .name{font-size:11.5px;font-weight:580;color:#f7f4e9}
+#land .node.named .label .identity .role{color:#cdd8d9}
+.dispatchline .session-tag{color:#ffde94}
+.dispatchline .session-tag bdi,#panel .session-tag bdi,#peek .session-tag bdi{color:inherit}
+.dispatchline .session-tag ~ b{color:#c8d6da;font-size:12px;font-weight:560}
+:is(#panel,#peek) .above>div{min-width:0}
+:is(#panel,#peek) .above .session-tag{font-size:21px;vertical-align:top}
+.above .alias{font-size:14px;margin-top:3px;color:#e7e9e7;font-weight:550}
+#panel .dispatchline .session-tag,#peek .dispatchline .session-tag{font-size:14px}
 
 /* Green is reserved for a live turn. Motion reinforces a permanent, solid fill. */
 body.working-now #counts button[data-state=working]{color:#9dffc7;border-color:#3b8867;background:#14392d}
@@ -566,7 +590,6 @@ body.working-now #counts button[data-state=working] .status-dot{box-shadow:0 0 8
 #land .node .art .overhead{padding-inline:6px}
 #land .node .art .overhead .current-work.purpose-line{line-height:1.18}
 #land .node .art .overhead .current-work{max-width:min(calc(var(--cell) - 14px),148px)}
-#land .node .label .session-tag{font-size:11px}
 #land .node .art .overhead .current-work.purpose-line{display:-webkit-box}
 #land .node .art .overhead{bottom:calc(100% + 8px)!important}
 #land .node[data-state=waiting] .art .overhead{bottom:calc(100% + var(--size)*.19)!important}
@@ -661,3 +684,20 @@ body.working-now #counts button[data-state=working] .status-dot{box-shadow:0 0 8
 @keyframes double-chevron{0%,100%{opacity:0;transform:translateY(40%) scale(.5)}31%,68%{opacity:1;transform:translateY(-22%) scale(1.16)}51%{transform:translateY(0)}}
 @media(max-width:1130px){#rally span{display:none}}
 @media(max-width:600px){#rally{padding:6px}#area-jumps{min-width:0}}
+
+/* Async input can stay open during a live turn. Keep both signals readable. */
+#land .node .art .overhead .open-question{
+ display:flex;align-items:center;justify-content:center;gap:4px;padding:1px 6px;margin:2px -3px;
+ color:#392203;background:#ffda85;border-radius:4px;box-shadow:0 0 0 1px #915009;
+ font:750 11px/1.35 Geist,sans-serif;white-space:nowrap;letter-spacing:0
+}
+.open-question b{display:inline-block;font-size:13px;line-height:1;animation:ask-again 1.3s ease-in-out infinite}
+@keyframes ask-again{0%,55%,100%{transform:none}12%,36%{transform:translateY(-3px) rotate(-15deg) scale(1.3)}24%,48%{transform:rotate(12deg)}}
+#dispatch-items>button.has-input,#roster>button.has-input{border-left:3px solid #ffcf72;background:linear-gradient(105deg,#503515c4,transparent);padding-left:7px}
+.question-preview{margin-top:6px;font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;color:#ffe0a8;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.question-preview b{color:#ffce70}
+.pending-questions{background:#352719;border:1px solid #ad7137;border-radius:8px;margin-top:12px;padding:11px 12px;color:#fff2d3;user-select:text}
+.pending-questions strong{font-size:13px;color:#ffd17c}
+.pending-questions p{font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0 0}
+.pending-questions time{font-size:11px;color:#e0c198;white-space:nowrap}
+.pending-questions p+p{border-top:1px solid #73512f;padding-top:9px}

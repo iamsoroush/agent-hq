@@ -106,6 +106,19 @@ class Evidence(unittest.TestCase):
         self.assertEqual(assess('coordinator'),'Coordinator')
         self.assertNotIn(ticket,self.board.jobs)
 
+    def test_leader_remains_assigned_after_the_last_peer_leaves(self):
+        self.board.describe=True
+        self.board.update(self.found)
+        ticket=next(k for k,v in self.board.jobs.items() if v['row']['teamLead'])
+        self.board.apply({ticket:dict(self.board.jobs[ticket])},dict(results=[
+            dict(id=ticket,role='team-lead',description='Directs the search team.')]))
+        self.one.update(team=None,lead=False)
+        self.board.update({'lead':self.one})
+        lead=self.board.agents[0]
+        self.assertFalse(lead['lead'])
+        self.assertIsNone(lead['team'])
+        self.assertEqual(lead['role'],'Team Lead')
+
     def test_explicit_lead_mandate(self):
         self.one.update(team=None,lead=False,session_name='Search Lead')
         self.two.update(team=None,parent='lead')

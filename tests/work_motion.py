@@ -23,6 +23,8 @@ with sync_playwright() as p:
  q.set_default_timeout(10000)
  errors=[]
  q.on('pageerror',lambda e:errors.append(str(e)[:100]))
+ # Keep the seven-second drill timer from interrupting the idle pose check.
+ q.add_init_script('window.setInterval = () => 0')
  q.goto(base);q.wait_for_selector('.node .overhead')
  q.evaluate(boot)
  q.wait_for_timeout(550)

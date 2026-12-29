@@ -16,6 +16,9 @@ def observe_state(v,r,now):
         return 'working',r.tool or 'Working','Live session activity'
     if status=='busy' and (not r or v.get('statusAt',0)>r.at):
         return 'working','Working','The CLI reports an active turn'
+    if r and r.pending_inputs:
+        return ('blocked' if parent else 'waiting','Needs parent' if parent else 'Needs input',
+                'An unanswered question remains after the turn ended.')
     return ('idle','Available','No active turn observed') if r else ('idle','No transcript yet','Waiting for session data')
 
 def excerpt(s,limit):
@@ -73,7 +76,9 @@ class Reviews:
         record=json.loads(self.db.get('assessment.'+uid,'{}'))
         cached_role=record.get('role')
         if cached_role not in ROLES:cached_role=None
-        if cached_role=='team-lead' and not (v.get('lead') or record.get('appointmentVerified')):
+        # A peer leaving changes the workspace immediately. Retain a verified
+        # role between the monitor's scheduled reassessments.
+        if cached_role=='team-lead' and not (v.get('lead') or record.get('leadVerified') or record.get('appointmentVerified')):
             cached_role=None
         purpose=record if record.get('text') else json.loads(self.db.get('purpose.'+uid,'{}'))
         marker=latest['eid'] if latest else ''
@@ -177,7 +182,7 @@ class Reviews:
             if profile:
                 evidence=excerpt(row.get('evidence'),230) if isinstance(row.get('evidence'),str) else ''
                 profile_record=dict(role=role,text=desc,evidence=evidence or 'Simorgh reviewed the assignment and available session context.',
-                                    appointmentVerified=role=='team-lead' and not job['row'].get('teamLead'),
+                                    leadVerified=role=='team-lead',
                                     trigger=job['kind'],at=now,epoch=job['epoch'])
                 self.db.put('assessment.'+uid,json.dumps(profile_record))
                 life['current']=None
